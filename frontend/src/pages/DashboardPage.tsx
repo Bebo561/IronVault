@@ -1,38 +1,41 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../contexts/auth'
-import { apiFetch } from '../lib/api'
-
-interface MeResponse {
-  uid: string
-  email: string
-}
+import { getMyProfile, type UserProfile } from '../lib/users'
 
 export function DashboardPage() {
-  const { user, logout } = useAuth()
-  const [me, setMe] = useState<MeResponse | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { logout } = useAuth()
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [error, setError] = useState('')
 
+  // Load the user's profile from the Go backend when the page opens.
   useEffect(() => {
-    apiFetch<MeResponse>('/api/v1/me')
-      .then(setMe)
+    getMyProfile()
+      .then(setProfile)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [])
 
   return (
-    <main className="dashboard">
-      <header>
-        <h1>IronVault</h1>
-        <button type="button" onClick={() => void logout()}>
-          Sign out
-        </button>
-      </header>
-      <p>Welcome, {user?.displayName ?? user?.email}</p>
-      <section>
-        <h2>Backend</h2>
-        {me && <p>Authenticated with the API as UID {me.uid}</p>}
-        {error && <p className="error">API error: {error}</p>}
-        {!me && !error && <p className="status">Contacting API…</p>}
-      </section>
+    <main className="auth-page">
+      <div className="auth-card">
+        <header className="dashboard-header">
+          <h1 className="brand">IronVault</h1>
+          <button type="button" className="secondary small" onClick={() => void logout()}>
+            Sign out
+          </button>
+        </header>
+
+        {profile && (
+          <>
+            <h2>Welcome, {profile.displayName}</h2>
+            <p className="muted">{profile.email}</p>
+            <p className="muted">
+              Member since {new Date(profile.createdAt).toLocaleDateString()}
+            </p>
+          </>
+        )}
+        {error && <p className="error">Could not load your profile: {error}</p>}
+        {!profile && !error && <p className="muted">Loading your profile…</p>}
+      </div>
     </main>
   )
 }

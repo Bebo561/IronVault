@@ -12,11 +12,16 @@ frontend/                 React + TS app (Vite)
   src/lib/api.ts            fetch wrapper that sends the Firebase ID token
   src/contexts/             AuthProvider + useAuth hook
   src/components/           ProtectedRoute
-  src/pages/                LoginPage (email/password + Google), DashboardPage
+  src/lib/users.ts          calls the backend's /users endpoints
+  src/lib/authErrors.ts     turns Firebase error codes into friendly messages
+  src/pages/                LoginPage, SignupPage, DashboardPage
+  src/index.css             theme colors (dark grey + red) at the top
 backend/                  Go + Echo API
   cmd/server/               entrypoint
   internal/config/          env-based config
   internal/auth/            Firebase Admin init + Echo auth middleware
+  internal/models/          data types (User)
+  internal/store/           saving/loading users (Firestore + in-memory for tests)
   internal/handlers/        HTTP handlers
   internal/server/          router / middleware wiring
 ```
@@ -28,13 +33,27 @@ backend/                  Go + Echo API
 3. The Echo `auth.Middleware` verifies the token with the Firebase Admin SDK and
    puts the user in the request context (`auth.UserFromContext`).
 
+### Sign-up flow
+
+1. `SignupPage` calls `signup()` in `AuthProvider`.
+2. Firebase creates the account (`createUserWithEmailAndPassword`) and saves
+   the display name (`updateProfile`).
+3. The frontend calls `POST /api/v1/users`. The backend saves a `User` document
+   in Firestore at `users/{uid}`.
+4. The dashboard loads the profile with `GET /api/v1/users/me`.
+
+Google sign-in also calls `POST /api/v1/users`. That's safe to repeat, because
+an existing profile is returned instead of being overwritten.
+
 ## Firebase setup
 
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
 2. **Authentication → Sign-in method**: enable *Email/Password* and *Google*.
 3. **Project settings → General → Your apps**: add a Web app and copy its config
    into `frontend/.env.local` (see `frontend/.env.example`).
-4. **Project settings → Service accounts**: generate a private key, save it as
+4. **Firestore Database**: create a database (the backend stores profiles in a
+   `users` collection).
+5. **Project settings → Service accounts**: generate a private key, save it as
    `backend/service-account.json` (git-ignored), and set the variables in
    `backend/.env.example`. Alternatively run `gcloud auth application-default login`.
 
@@ -72,4 +91,5 @@ cd backend && go test ./...
 | ------ | ---------------- | ---- | ------------------------- |
 | GET    | `/healthz`       | no   | liveness probe            |
 | GET    | `/api/v1/health` | no   | health check              |
-| GET    | `/api/v1/me`     | yes  | returns the caller's uid/email |
+| POST   | `/api/v1/users`    | yes  | create the caller's profile (body: `{"displayName": "Ada"}`) |
+| GET    | `/api/v1/users/me` | yes  | get the caller's profile  |

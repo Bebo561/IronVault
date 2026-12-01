@@ -14,6 +14,7 @@ import (
 	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
 	"github.com/bebo561/ironvault/backend/internal/server"
+	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
 func main() {
@@ -29,7 +30,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	e := server.New(cfg, authClient)
+	firestoreClient, err := auth.NewFirestoreClient(ctx, app)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer firestoreClient.Close()
+
+	userStore := store.NewFirestoreUserStore(firestoreClient)
+	e := server.New(cfg, authClient, userStore)
 
 	go func() {
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {

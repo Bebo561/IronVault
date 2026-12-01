@@ -9,9 +9,9 @@ export function mockAuth(overrides: Partial<AuthContextValue> = {}): AuthContext
   return {
     user: null,
     loading: false,
-    signInWithEmail: vi.fn().mockResolvedValue(undefined),
-    signUpWithEmail: vi.fn().mockResolvedValue(undefined),
-    signInWithGoogle: vi.fn().mockResolvedValue(undefined),
+    login: vi.fn().mockResolvedValue(undefined),
+    signup: vi.fn().mockResolvedValue(undefined),
+    loginWithGoogle: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }

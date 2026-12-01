@@ -21,6 +21,7 @@ const userContextKey = "firebaseUser"
 type User struct {
 	UID    string
 	Email  string
+	Name   string // display name from the sign-in provider (e.g. Google), may be empty
 	Claims map[string]any
 }
 
@@ -42,14 +43,21 @@ func Middleware(verifier TokenVerifier) echo.MiddlewareFunc {
 			}
 
 			email, _ := decoded.Claims["email"].(string)
-			c.Set(userContextKey, &User{
+			name, _ := decoded.Claims["name"].(string)
+			SetUser(c, &User{
 				UID:    decoded.UID,
 				Email:  email,
+				Name:   name,
 				Claims: decoded.Claims,
 			})
 			return next(c)
 		}
 	}
+}
+
+// SetUser stores the authenticated user in the Echo context.
+func SetUser(c echo.Context, u *User) {
+	c.Set(userContextKey, u)
 }
 
 // UserFromContext returns the authenticated user set by Middleware, if any.

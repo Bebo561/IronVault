@@ -1,101 +1,98 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/auth'
-
-type Mode = 'signin' | 'signup'
+import { getAuthErrorMessage } from '../lib/authErrors'
 
 export function LoginPage() {
-  const { user, signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth()
+  const { user, login, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname ?? '/'
 
-  const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  // Already signed in? Go straight to the dashboard.
   if (user) {
-    return <Navigate to={from} replace />
+    return <Navigate to="/" replace />
   }
 
-  async function run(action: () => Promise<void>) {
-    setError(null)
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
     setSubmitting(true)
     try {
-      await action()
-      navigate(from, { replace: true })
+      await login(email, password)
+      navigate('/', { replace: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setError(getAuthErrorMessage(err))
     } finally {
       setSubmitting(false)
     }
   }
 
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    void run(() =>
-      mode === 'signin' ? signInWithEmail(email, password) : signUpWithEmail(email, password),
-    )
+  async function handleGoogle() {
+    setError('')
+    setSubmitting(true)
+    try {
+      await loginWithGoogle()
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(getAuthErrorMessage(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
-    <main className="auth-card">
-      <h1>IronVault</h1>
-      <h2>{mode === 'signin' ? 'Sign in' : 'Create account'}</h2>
+    <main className="auth-page">
+      <div className="auth-card">
+        <h1 className="brand">IronVault</h1>
+        <h2>Sign in</h2>
 
-      <form onSubmit={handleSubmit}>
-        <label>
-          Email
-          <input
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={6}
-            required
-          />
-        </label>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <button type="submit" disabled={submitting}>
-          {mode === 'signin' ? 'Sign in' : 'Sign up'}
+        <form onSubmit={handleSubmit}>
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </label>
+
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+
+        <div className="divider">or</div>
+
+        <button type="button" className="secondary" disabled={submitting} onClick={handleGoogle}>
+          Continue with Google
         </button>
-      </form>
 
-      <button
-        type="button"
-        className="secondary"
-        disabled={submitting}
-        onClick={() => void run(signInWithGoogle)}
-      >
-        Continue with Google
-      </button>
-
-      <p>
-        {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}
-        <button
-          type="button"
-          className="link"
-          onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}
-        >
-          {mode === 'signin' ? 'Sign up' : 'Sign in'}
-        </button>
-      </p>
+        <p className="switch">
+          Don't have an account? <Link to="/signup">Sign up</Link>
+        </p>
+      </div>
     </main>
   )
 }

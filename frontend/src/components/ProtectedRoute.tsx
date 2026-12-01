@@ -7,7 +7,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   const location = useLocation()
 
   if (loading) {
-    return <p className="status">Loading…</p>
+    return <p className="muted">Loading…</p>
   }
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />

@@ -10,10 +10,11 @@ import (
 	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
 	"github.com/bebo561/ironvault/backend/internal/handlers"
+	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
 // New builds the Echo instance with middleware and routes registered.
-func New(cfg config.Config, verifier auth.TokenVerifier) *echo.Echo {
+func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -34,7 +35,9 @@ func New(cfg config.Config, verifier auth.TokenVerifier) *echo.Echo {
 
 	// Routes below require a valid Firebase ID token.
 	protected := api.Group("", auth.Middleware(verifier))
-	protected.GET("/me", handlers.Me)
+	userHandler := handlers.NewUserHandler(users)
+	protected.POST("/users", userHandler.CreateUser)
+	protected.GET("/users/me", userHandler.GetMe)
 
 	return e
 }

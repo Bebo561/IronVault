@@ -13,26 +13,12 @@ describe('LoginPage', () => {
     await userEvent.type(screen.getByLabelText(/password/i), 'secret123')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(auth.signInWithEmail).toHaveBeenCalledWith('a@b.com', 'secret123')
+    expect(auth.login).toHaveBeenCalledWith('a@b.com', 'secret123')
   })
 
-  it('switches to sign-up mode', async () => {
-    const auth = mockAuth()
-    renderWithAuth(<LoginPage />, { auth, route: '/login' })
-
-    await userEvent.click(screen.getByRole('button', { name: 'Sign up' }))
-    expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument()
-
-    await userEvent.type(screen.getByLabelText(/email/i), 'new@b.com')
-    await userEvent.type(screen.getByLabelText(/password/i), 'secret123')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign up' }))
-
-    expect(auth.signUpWithEmail).toHaveBeenCalledWith('new@b.com', 'secret123')
-  })
-
-  it('shows an error when sign-in fails', async () => {
+  it('shows a friendly error when Firebase rejects the login', async () => {
     const auth = mockAuth({
-      signInWithEmail: vi.fn().mockRejectedValue(new Error('Invalid credentials')),
+      login: vi.fn().mockRejectedValue({ code: 'auth/invalid-credential' }),
     })
     renderWithAuth(<LoginPage />, { auth, route: '/login' })
 
@@ -40,7 +26,7 @@ describe('LoginPage', () => {
     await userEvent.type(screen.getByLabelText(/password/i), 'wrongpass')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Incorrect email or password.')
   })
 
   it('signs in with Google', async () => {
@@ -48,6 +34,11 @@ describe('LoginPage', () => {
     renderWithAuth(<LoginPage />, { auth, route: '/login' })
 
     await userEvent.click(screen.getByRole('button', { name: /continue with google/i }))
-    expect(auth.signInWithGoogle).toHaveBeenCalled()
+    expect(auth.loginWithGoogle).toHaveBeenCalled()
+  })
+
+  it('links to the sign up page', () => {
+    renderWithAuth(<LoginPage />, { route: '/login' })
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/signup')
   })
 })
