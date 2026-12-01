@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.local
+.env.*.local
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# Go
+backend/bin/
+backend/server
+*.test
+coverage.out
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Node
+node_modules/
