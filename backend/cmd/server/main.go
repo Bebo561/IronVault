@@ -1,0 +1,49 @@
+// Command server runs the IronVault API.
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/bebo561/ironvault/backend/internal/auth"
+	"github.com/bebo561/ironvault/backend/internal/config"
+	"github.com/bebo561/ironvault/backend/internal/server"
+)
+
+func main() {
+	cfg := config.Load()
+	ctx := context.Background()
+
+	app, err := auth.NewFirebaseApp(ctx, cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	authClient, err := auth.NewAuthClient(ctx, app)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	e := server.New(cfg, authClient)
+
+	go func() {
+		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			e.Logger.Fatalf("server error: %v", err)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	<-quit
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := e.Shutdown(shutdownCtx); err != nil {
+		e.Logger.Fatal(err)
+	}
+}
