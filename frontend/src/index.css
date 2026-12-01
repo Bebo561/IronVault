@@ -10,6 +10,8 @@
   --red: #dc2626; /* main accent */
   --red-hover: #b91c1c;
   --red-light: #f87171; /* error text and links */
+  --blue: #2563eb; /* Google button (complements the red) */
+  --blue-hover: #1d4ed8;
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
@@ -113,6 +115,14 @@ button.secondary {
 
 button.secondary:hover:not(:disabled) {
   background: var(--border);
+}
+
+button.google {
+  background: var(--blue);
+}
+
+button.google:hover:not(:disabled) {
+  background: var(--blue-hover);
 }
 
 button.small {

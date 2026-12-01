@@ -85,7 +85,7 @@ export function LoginPage() {
 
         <div className="divider">or</div>
 
-        <button type="button" className="secondary" disabled={submitting} onClick={handleGoogle}>
+        <button type="button" className="google" disabled={submitting} onClick={handleGoogle}>
           Continue with Google
         </button>
 
