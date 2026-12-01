@@ -16,3 +16,6 @@ coverage.out
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Node
+node_modules/
