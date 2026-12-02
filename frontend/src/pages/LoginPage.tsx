@@ -13,7 +13,8 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
 
   // Already signed in? Go straight to the dashboard.
-  if (user) {
+  // (While a Google sign-in is still saving the profile, stay here until it finishes.)
+  if (user && !submitting) {
     return <Navigate to="/" replace />
   }
 

@@ -38,6 +38,15 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore) 
 	userHandler := handlers.NewUserHandler(users)
 	protected.POST("/users", userHandler.CreateUser)
 	protected.GET("/users/me", userHandler.GetMe)
+	protected.PUT("/users/me/role", userHandler.SetRole)
+
+	coachHandler := handlers.NewCoachHandler(users)
+	protected.GET("/coach/trainees", coachHandler.ListTrainees)
+	protected.POST("/coach/trainees", coachHandler.AddTrainee)
+	protected.DELETE("/coach/trainees/:uid", coachHandler.RemoveTrainee)
+
+	traineeHandler := handlers.NewTraineeHandler(users)
+	protected.GET("/trainee/coach", traineeHandler.GetCoach)
 
 	return e
 }

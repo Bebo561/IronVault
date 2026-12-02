@@ -30,12 +30,50 @@ func (s *MemoryUserStore) GetUser(_ context.Context, uid string) (*models.User, 
 	return &user, nil
 }
 
+func (s *MemoryUserStore) GetUserByEmail(_ context.Context, email string) (*models.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, user := range s.users {
+		if user.Email == email {
+			return &user, nil
+		}
+	}
+	return nil, ErrUserNotFound
+}
+
+func (s *MemoryUserStore) ListTrainees(_ context.Context, coachID string) ([]models.User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	trainees := []models.User{}
+	for _, user := range s.users {
+		if user.CoachID == coachID {
+			trainees = append(trainees, user)
+		}
+	}
+
+	sortByDisplayName(trainees)
+	return trainees, nil
+}
+
 func (s *MemoryUserStore) CreateUser(_ context.Context, user *models.User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if _, exists := s.users[user.UID]; exists {
 		return ErrUserExists
+	}
+	s.users[user.UID] = *user
+	return nil
+}
+
+func (s *MemoryUserStore) UpdateUser(_ context.Context, user *models.User) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.users[user.UID]; !exists {
+		return ErrUserNotFound
 	}
 	s.users[user.UID] = *user
 	return nil
