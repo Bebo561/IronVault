@@ -60,7 +60,7 @@ func (h *UserHandler) CreateUser(c echo.Context) error {
 	// 4. Build the user and save it.
 	user := &models.User{
 		UID:         authUser.UID,
-		Email:       authUser.Email,
+		Email:       strings.ToLower(authUser.Email), // lowercase so coaches can find users by email
 		DisplayName: displayName,
 		CreatedAt:   time.Now().UTC(),
 	}
@@ -83,18 +83,37 @@ func (h *UserHandler) CreateUser(c echo.Context) error {
 
 // GetMe handles GET /api/v1/users/me and returns the logged-in user's profile.
 func (h *UserHandler) GetMe(c echo.Context) error {
-	authUser, ok := auth.UserFromContext(c)
-	if !ok {
-		return echo.NewHTTPError(http.StatusUnauthorized, "not authenticated")
+	user, err := currentProfile(c, h.Store)
+	if err != nil {
+		return err
 	}
+	return c.JSON(http.StatusOK, user)
+}
 
-	user, err := h.Store.GetUser(c.Request().Context(), authUser.UID)
-	if errors.Is(err, store.ErrUserNotFound) {
-		return echo.NewHTTPError(http.StatusNotFound, "user profile not found")
-	}
+// SetRole handles PUT /api/v1/users/me/role.
+//
+// New users call this once, on the "choose role" screen. The role can't be
+// changed afterwards.
+func (h *UserHandler) SetRole(c echo.Context) error {
+	user, err := currentProfile(c, h.Store)
 	if err != nil {
 		return err
 	}
 
+	var req models.SetRoleRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	if req.Role != models.RoleCoach && req.Role != models.RoleTrainee {
+		return echo.NewHTTPError(http.StatusBadRequest, `role must be "coach" or "trainee"`)
+	}
+	if user.Role != "" {
+		return echo.NewHTTPError(http.StatusConflict, "role has already been chosen")
+	}
+
+	user.Role = req.Role
+	if err := h.Store.UpdateUser(c.Request().Context(), user); err != nil {
+		return err
+	}
 	return c.JSON(http.StatusOK, user)
 }

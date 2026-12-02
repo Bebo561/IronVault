@@ -133,3 +133,49 @@ func TestHandlersRequireAuth(t *testing.T) {
 		t.Error("GetMe should return 401 without a user")
 	}
 }
+
+func TestSetRole(t *testing.T) {
+	s := store.NewMemoryUserStore()
+	seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada"})
+	h := NewUserHandler(s)
+
+	c, rec := newContext(http.MethodPut, `{"role":"coach"}`, testUser)
+	if err := h.SetRole(c); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"role":"coach"`) {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+
+	saved, _ := s.GetUser(c.Request().Context(), testUser.UID)
+	if saved.Role != models.RoleCoach {
+		t.Errorf("saved role = %q, want coach", saved.Role)
+	}
+}
+
+func TestSetRoleErrors(t *testing.T) {
+	tests := []struct {
+		name         string
+		existingRole string
+		body         string
+		wantStatus   int
+	}{
+		{"invalid role", "", `{"role":"admin"}`, http.StatusBadRequest},
+		{"missing role", "", `{}`, http.StatusBadRequest},
+		{"role already chosen", models.RoleTrainee, `{"role":"coach"}`, http.StatusConflict},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store.NewMemoryUserStore()
+			seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, Role: tt.existingRole})
+			c, _ := newContext(http.MethodPut, tt.body, testUser)
+
+			expectHTTPError(t, NewUserHandler(s).SetRole(c), tt.wantStatus)
+		})
+	}
+}
+
+func TestSetRoleWithoutProfile(t *testing.T) {
+	c, _ := newContext(http.MethodPut, `{"role":"coach"}`, testUser)
+	expectHTTPError(t, NewUserHandler(store.NewMemoryUserStore()).SetRole(c), http.StatusNotFound)
+}

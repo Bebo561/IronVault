@@ -11,10 +11,11 @@ frontend/                 React + TS app (Vite)
   src/lib/firebase.ts       Firebase client init
   src/lib/api.ts            fetch wrapper that sends the Firebase ID token
   src/contexts/             AuthProvider + useAuth hook
-  src/components/           ProtectedRoute
+  src/contexts/profile.ts   ProfileContext + useProfile hook (the user's profile and role)
+  src/components/           ProtectedLayout, CoachHome, TraineeHome
   src/lib/users.ts          calls the backend's /users endpoints
   src/lib/authErrors.ts     turns Firebase error codes into friendly messages
-  src/pages/                LoginPage, SignupPage, DashboardPage
+  src/pages/                LoginPage, SignupPage, ChooseRolePage, HomePage
   src/index.css             theme colors (dark grey + red) at the top
 backend/                  Go + Echo API
   cmd/server/               entrypoint
@@ -44,6 +45,22 @@ backend/                  Go + Echo API
 
 Google sign-in also calls `POST /api/v1/users`. That's safe to repeat, because
 an existing profile is returned instead of being overwritten.
+
+## User roles: coaches and trainees
+
+Every user is either a **coach** or a **trainee** (`role` on `models.User`).
+
+1. After the first login, `ProtectedLayout` sees that `role` is empty and sends
+   the user to `/choose-role`. The choice is saved with `PUT /api/v1/users/me/role`
+   and **can't be changed** later.
+2. `HomePage` then shows:
+   - **Coaches** (`CoachHome`): their trainees, an "Add trainee" form (by email)
+     and a Remove button for each trainee.
+   - **Trainees** (`TraineeHome`): the coach they train under, or a message
+     telling them to ask their coach to add them.
+3. A trainee has **at most one coach**, stored as `coachId` on the trainee's
+   profile. A coach can only add someone who has already signed up and chosen
+   "Trainee". Removing a trainee only unlinks them; it doesn't delete their account.
 
 ## Firebase setup
 
@@ -87,9 +104,14 @@ cd backend && go test ./...
 
 ## API
 
-| Method | Path             | Auth | Description               |
-| ------ | ---------------- | ---- | ------------------------- |
-| GET    | `/healthz`       | no   | liveness probe            |
-| GET    | `/api/v1/health` | no   | health check              |
-| POST   | `/api/v1/users`    | yes  | create the caller's profile (body: `{"displayName": "Ada"}`) |
-| GET    | `/api/v1/users/me` | yes  | get the caller's profile  |
+| Method | Path                           | Auth | Description |
+| ------ | ------------------------------ | ---- | ----------- |
+| GET    | `/healthz`                     | no   | liveness probe |
+| GET    | `/api/v1/health`               | no   | health check |
+| POST   | `/api/v1/users`                | yes  | create the caller's profile (body: `{"displayName": "Ada"}`) |
+| GET    | `/api/v1/users/me`             | yes  | get the caller's profile |
+| PUT    | `/api/v1/users/me/role`        | yes  | choose a role once (body: `{"role": "coach"}` or `"trainee"`) |
+| GET    | `/api/v1/coach/trainees`       | coach | list the coach's trainees |
+| POST   | `/api/v1/coach/trainees`       | coach | add a trainee (body: `{"email": "t@example.com"}`) |
+| DELETE | `/api/v1/coach/trainees/:uid`  | coach | remove a trainee from the coach's list |
+| GET    | `/api/v1/trainee/coach`        | trainee | get the trainee's coach (404 if none yet) |

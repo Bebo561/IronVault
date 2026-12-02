@@ -21,6 +21,12 @@ var (
 type UserStore interface {
 	// GetUser returns the user with the given UID, or ErrUserNotFound.
 	GetUser(ctx context.Context, uid string) (*models.User, error)
+	// GetUserByEmail returns the user with the given (lowercase) email, or ErrUserNotFound.
+	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
+	// ListTrainees returns every trainee whose coach is coachID, sorted by display name.
+	ListTrainees(ctx context.Context, coachID string) ([]models.User, error)
 	// CreateUser saves a new user, or returns ErrUserExists if the UID is taken.
 	CreateUser(ctx context.Context, user *models.User) error
+	// UpdateUser saves changes to an existing user (it overwrites the whole profile).
+	UpdateUser(ctx context.Context, user *models.User) error
 }

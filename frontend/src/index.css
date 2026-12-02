@@ -168,3 +168,142 @@ a {
   align-items: center;
   margin-bottom: 1.5rem;
 }
+
+/* ---- Home and choose-role pages ---- */
+
+.auth-card.wide {
+  width: min(600px, 100%);
+}
+
+h3 {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.center {
+  text-align: center;
+  padding-top: 40vh;
+}
+
+.small-text {
+  font-size: 0.85rem;
+}
+
+.highlight {
+  color: var(--text);
+}
+
+.role-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(220 38 38 / 0.15);
+  color: var(--red-light);
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/* Choose-role cards */
+.role-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+button.role-option {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  text-align: left;
+  background: var(--input-bg);
+  color: var(--text);
+  border: 2px solid var(--border);
+  font-weight: 400;
+}
+
+button.role-option strong {
+  font-size: 1.1rem;
+}
+
+button.role-option span {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+button.role-option:hover:not(:disabled) {
+  background: var(--input-bg);
+  border-color: var(--red-light);
+}
+
+button.role-option.selected {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.25);
+}
+
+/* Coach: add-trainee form and trainee list */
+.add-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.add-form input {
+  flex: 1;
+}
+
+.add-form button {
+  width: auto;
+}
+
+.trainee-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.trainee-list li,
+.coach-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--red);
+  border-radius: 6px;
+}
+
+.trainee-list li div,
+.coach-card {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.trainee-list .muted,
+.coach-card .muted {
+  font-size: 0.85rem;
+}
+
+button.danger {
+  background: transparent;
+  color: var(--red-light);
+  border: 1px solid rgb(220 38 38 / 0.5);
+}
+
+button.danger:hover:not(:disabled) {
+  background: rgb(220 38 38 / 0.15);
+}
+
+@media (max-width: 520px) {
+  .role-options {
+    grid-template-columns: 1fr;
+  }
+}

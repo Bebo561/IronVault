@@ -3,6 +3,13 @@ package models
 
 import "time"
 
+// The two kinds of users. A user with an empty Role hasn't picked one yet
+// (that's what the "choose role" screen is for).
+const (
+	RoleCoach   = "coach"
+	RoleTrainee = "trainee"
+)
+
 // User is a person who has signed up for IronVault.
 //
 // Firebase Auth handles the password and login. This model holds the extra
@@ -11,10 +18,12 @@ import "time"
 // The `json` tags control the field names in API responses.
 // The `firestore` tags control the field names saved in Firestore.
 type User struct {
-	UID         string    `json:"uid" firestore:"uid"`                 // Firebase user ID (unique per user)
-	Email       string    `json:"email" firestore:"email"`             // email address from Firebase Auth
-	DisplayName string    `json:"displayName" firestore:"displayName"` // name shown in the app
-	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`     // when the profile was created
+	UID         string    `json:"uid" firestore:"uid"`                   // Firebase user ID (unique per user)
+	Email       string    `json:"email" firestore:"email"`               // email address, always lowercase
+	DisplayName string    `json:"displayName" firestore:"displayName"`   // name shown in the app
+	Role        string    `json:"role" firestore:"role"`                 // RoleCoach, RoleTrainee, or "" if not chosen yet
+	CoachID     string    `json:"coachId,omitempty" firestore:"coachId"` // trainees only: UID of their coach ("" = no coach)
+	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`       // when the profile was created
 }
 
 // CreateUserRequest is the JSON body the frontend sends after signing up.
@@ -23,4 +32,14 @@ type User struct {
 // verified Firebase token, so a user can't pretend to be someone else.
 type CreateUserRequest struct {
 	DisplayName string `json:"displayName"`
+}
+
+// SetRoleRequest is the JSON body for choosing a role on first login.
+type SetRoleRequest struct {
+	Role string `json:"role"`
+}
+
+// AddTraineeRequest is the JSON body a coach sends to add a trainee.
+type AddTraineeRequest struct {
+	Email string `json:"email"`
 }
