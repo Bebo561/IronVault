@@ -18,12 +18,13 @@ const (
 // The `json` tags control the field names in API responses.
 // The `firestore` tags control the field names saved in Firestore.
 type User struct {
-	UID         string    `json:"uid" firestore:"uid"`                   // Firebase user ID (unique per user)
-	Email       string    `json:"email" firestore:"email"`               // email address, always lowercase
-	DisplayName string    `json:"displayName" firestore:"displayName"`   // name shown in the app
-	Role        string    `json:"role" firestore:"role"`                 // RoleCoach, RoleTrainee, or "" if not chosen yet
-	CoachID     string    `json:"coachId,omitempty" firestore:"coachId"` // trainees only: UID of their coach ("" = no coach)
-	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`       // when the profile was created
+	UID         string    `json:"uid" firestore:"uid"`                     // Firebase user ID (unique per user)
+	Email       string    `json:"email" firestore:"email"`                 // email address, always lowercase
+	DisplayName string    `json:"displayName" firestore:"displayName"`     // name shown in the app
+	Role        string    `json:"role" firestore:"role"`                   // RoleCoach, RoleTrainee, or "" if not chosen yet
+	CoachID     string    `json:"coachId,omitempty" firestore:"coachId"`   // trainees only: UID of their coach ("" = no coach)
+	PhotoURL    string    `json:"photoUrl,omitempty" firestore:"photoUrl"` // profile picture in Firebase Storage ("" = none)
+	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`         // when the profile was created
 }
 
 // CreateUserRequest is the JSON body the frontend sends after signing up.
@@ -42,4 +43,11 @@ type SetRoleRequest struct {
 // AddTraineeRequest is the JSON body a coach sends to add a trainee.
 type AddTraineeRequest struct {
 	Email string `json:"email"`
+}
+
+// UpdateProfileRequest is the JSON body for editing your own profile.
+// Send both fields every time; an empty photoUrl removes the photo.
+type UpdateProfileRequest struct {
+	DisplayName string `json:"displayName"`
+	PhotoURL    string `json:"photoUrl"`
 }

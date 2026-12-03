@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Firebase Storage security rules for IronVault.
+// Paste these into Firebase Console > Storage > Rules and click Publish.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Profile photos live at profile-photos/{uid}.
+    match /profile-photos/{userId} {
+      // Any signed-in user can see photos (trainees see their coach's photo).
+      allow read: if request.auth != null;
+
+      // You can only upload your own photo, it must be an image, and under 2 MB.
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 2 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

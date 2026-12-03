@@ -3,6 +3,7 @@ import { ProtectedLayout } from './components/ProtectedLayout'
 import { ChooseRolePage } from './pages/ChooseRolePage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
+import { ProfilePage } from './pages/ProfilePage'
 import { SignupPage } from './pages/SignupPage'
 
 export default function App() {
@@ -16,6 +17,7 @@ export default function App() {
       <Route element={<ProtectedLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/choose-role" element={<ChooseRolePage />} />
+        <Route path="/profile" element={<ProfilePage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

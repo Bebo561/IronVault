@@ -11,6 +11,8 @@ export interface UserProfile {
   role: Role | ''
   /** Trainees only: the UID of their coach. Missing when they have no coach. */
   coachId?: string
+  /** Profile picture URL (Firebase Storage). Missing when there's no photo. */
+  photoUrl?: string
   createdAt: string
 }
 
@@ -47,6 +49,17 @@ export function setMyRole(role: Role): Promise<UserProfile> {
   return apiFetch<UserProfile>('/api/v1/users/me/role', {
     method: 'PUT',
     body: JSON.stringify({ role }),
+  })
+}
+
+/** Changes the signed-in user's display name and/or photo. Send both fields. */
+export function updateMyProfile(changes: {
+  displayName: string
+  photoUrl: string
+}): Promise<UserProfile> {
+  return apiFetch<UserProfile>('/api/v1/users/me', {
+    method: 'PUT',
+    body: JSON.stringify(changes),
   })
 }
 

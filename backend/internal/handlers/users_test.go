@@ -179,3 +179,58 @@ func TestSetRoleWithoutProfile(t *testing.T) {
 	c, _ := newContext(http.MethodPut, `{"role":"coach"}`, testUser)
 	expectHTTPError(t, NewUserHandler(store.NewMemoryUserStore()).SetRole(c), http.StatusNotFound)
 }
+
+func TestUpdateMe(t *testing.T) {
+	const photo = "https://firebasestorage.googleapis.com/v0/b/demo/o/profile-photos%2Fuser-123?alt=media"
+
+	s := store.NewMemoryUserStore()
+	seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada", Role: models.RoleTrainee})
+	h := NewUserHandler(s)
+
+	c, rec := newContext(http.MethodPut, `{"displayName":" Ada Lovelace ","photoUrl":"`+photo+`"}`, testUser)
+	if err := h.UpdateMe(c); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+
+	saved, _ := s.GetUser(c.Request().Context(), testUser.UID)
+	if saved.DisplayName != "Ada Lovelace" || saved.PhotoURL != photo {
+		t.Errorf("saved %+v", saved)
+	}
+	if saved.Role != models.RoleTrainee {
+		t.Errorf("role should be unchanged, got %q", saved.Role)
+	}
+
+	// Sending an empty photoUrl removes the photo.
+	c, _ = newContext(http.MethodPut, `{"displayName":"Ada Lovelace","photoUrl":""}`, testUser)
+	if err := h.UpdateMe(c); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ = s.GetUser(c.Request().Context(), testUser.UID)
+	if saved.PhotoURL != "" {
+		t.Errorf("PhotoURL = %q, want empty", saved.PhotoURL)
+	}
+}
+
+func TestUpdateMeValidation(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"empty name", `{"displayName":"  "}`},
+		{"name too long", `{"displayName":"` + strings.Repeat("a", 51) + `"}`},
+		{"photo from another website", `{"displayName":"Ada","photoUrl":"https://evil.example.com/me.png"}`},
+		{"bad json", `{nope`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store.NewMemoryUserStore()
+			seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada"})
+			c, _ := newContext(http.MethodPut, tt.body, testUser)
+
+			expectHTTPError(t, NewUserHandler(s).UpdateMe(c), http.StatusBadRequest)
+		})
+	}
+}

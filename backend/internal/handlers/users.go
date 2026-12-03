@@ -16,6 +16,22 @@ import (
 // maxDisplayNameLength is the longest display name we allow.
 const maxDisplayNameLength = 50
 
+// firebaseStoragePrefix is how every Firebase Storage download URL starts.
+// We only accept profile photos from there, so users can't point their
+// photo at some random website.
+const firebaseStoragePrefix = "https://firebasestorage.googleapis.com/"
+
+// validateDisplayName returns an error message, or "" if the name is OK.
+func validateDisplayName(name string) string {
+	if name == "" {
+		return "displayName is required"
+	}
+	if len(name) > maxDisplayNameLength {
+		return "displayName must be 50 characters or fewer"
+	}
+	return ""
+}
+
 // UserHandler handles the /users routes.
 type UserHandler struct {
 	Store store.UserStore
@@ -50,11 +66,8 @@ func (h *UserHandler) CreateUser(c echo.Context) error {
 	if displayName == "" {
 		displayName = authUser.Name
 	}
-	if displayName == "" {
-		return echo.NewHTTPError(http.StatusBadRequest, "displayName is required")
-	}
-	if len(displayName) > maxDisplayNameLength {
-		return echo.NewHTTPError(http.StatusBadRequest, "displayName must be 50 characters or fewer")
+	if msg := validateDisplayName(displayName); msg != "" {
+		return echo.NewHTTPError(http.StatusBadRequest, msg)
 	}
 
 	// 4. Build the user and save it.
@@ -112,6 +125,38 @@ func (h *UserHandler) SetRole(c echo.Context) error {
 	}
 
 	user.Role = req.Role
+	if err := h.Store.UpdateUser(c.Request().Context(), user); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, user)
+}
+
+// UpdateMe handles PUT /api/v1/users/me.
+//
+// It lets users change their display name and profile photo. The photo
+// itself is uploaded by the frontend straight to Firebase Storage; here we
+// only save its URL.
+func (h *UserHandler) UpdateMe(c echo.Context) error {
+	user, err := currentProfile(c, h.Store)
+	if err != nil {
+		return err
+	}
+
+	var req models.UpdateProfileRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+
+	displayName := strings.TrimSpace(req.DisplayName)
+	if msg := validateDisplayName(displayName); msg != "" {
+		return echo.NewHTTPError(http.StatusBadRequest, msg)
+	}
+	if req.PhotoURL != "" && !strings.HasPrefix(req.PhotoURL, firebaseStoragePrefix) {
+		return echo.NewHTTPError(http.StatusBadRequest, "photoUrl must be a Firebase Storage URL")
+	}
+
+	user.DisplayName = displayName
+	user.PhotoURL = req.PhotoURL
 	if err := h.Store.UpdateUser(c.Request().Context(), user); err != nil {
 		return err
 	}

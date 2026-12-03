@@ -48,7 +48,7 @@ func call(t *testing.T, srv http.Handler, method, path, token, body string) *htt
 
 func newTestServer() http.Handler {
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	return New(cfg, fakeVerifier{}, store.NewMemoryUserStore())
+	return New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore())
 }
 
 func TestHealth(t *testing.T) {
@@ -135,6 +135,9 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 		{"trainee can't use coach routes", http.MethodGet, "/api/v1/coach/trainees", "trainee-token", "", http.StatusForbidden, ""},
 		{"coach removes trainee", http.MethodDelete, "/api/v1/coach/trainees/trainee-1", "coach-token", "", http.StatusNoContent, ""},
 		{"trainee has no coach again", http.MethodGet, "/api/v1/trainee/coach", "trainee-token", "", http.StatusNotFound, ""},
+		{"trainee edits profile", http.MethodPut, "/api/v1/users/me", "trainee-token", `{"displayName":"Tina T","photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"}`, http.StatusOK, `"photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"`},
+		{"trainee lists workout blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "trainee-token", "", http.StatusOK, "[]"},
+		{"coach can't list trainee blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "coach-token", "", http.StatusForbidden, ""},
 	}
 
 	for _, step := range steps {
