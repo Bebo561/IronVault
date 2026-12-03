@@ -37,7 +37,8 @@ func main() {
 	defer firestoreClient.Close()
 
 	userStore := store.NewFirestoreUserStore(firestoreClient)
-	e := server.New(cfg, authClient, userStore)
+	workoutStore := store.NewFirestoreWorkoutStore(firestoreClient)
+	e := server.New(cfg, authClient, userStore, workoutStore)
 
 	go func() {
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -14,7 +14,7 @@ import (
 )
 
 // New builds the Echo instance with middleware and routes registered.
-func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore) *echo.Echo {
+func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, workouts store.WorkoutStore) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -38,6 +38,7 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore) 
 	userHandler := handlers.NewUserHandler(users)
 	protected.POST("/users", userHandler.CreateUser)
 	protected.GET("/users/me", userHandler.GetMe)
+	protected.PUT("/users/me", userHandler.UpdateMe)
 	protected.PUT("/users/me/role", userHandler.SetRole)
 
 	coachHandler := handlers.NewCoachHandler(users)
@@ -47,6 +48,9 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore) 
 
 	traineeHandler := handlers.NewTraineeHandler(users)
 	protected.GET("/trainee/coach", traineeHandler.GetCoach)
+
+	workoutHandler := handlers.NewWorkoutHandler(users, workouts)
+	protected.GET("/trainee/workout-blocks", workoutHandler.ListMyWorkoutBlocks)
 
 	return e
 }

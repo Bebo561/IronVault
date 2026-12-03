@@ -1,12 +1,17 @@
 import { CoachHome } from '../components/CoachHome'
-import { TraineeHome } from '../components/TraineeHome'
 import { useAuth } from '../contexts/auth'
 import { useProfile } from '../contexts/profile'
+import { TraineeHomePage } from './TraineeHomePage'
 
 /** The home page. Coaches and trainees see different content. */
 export function HomePage() {
   const { logout } = useAuth()
   const { profile } = useProfile()
+
+  // Trainees get their own full home page with the app header.
+  if (profile.role === 'trainee') {
+    return <TraineeHomePage />
+  }
 
   return (
     <main className="auth-page">
@@ -19,11 +24,10 @@ export function HomePage() {
         </header>
 
         <h2>
-          Welcome, {profile.displayName}{' '}
-          <span className="role-badge">{profile.role === 'coach' ? 'Coach' : 'Trainee'}</span>
+          Welcome, {profile.displayName} <span className="role-badge">Coach</span>
         </h2>
 
-        {profile.role === 'coach' ? <CoachHome /> : <TraineeHome email={profile.email} />}
+        <CoachHome />
       </div>
     </main>
   )
