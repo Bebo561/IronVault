@@ -52,5 +52,17 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	workoutHandler := handlers.NewWorkoutHandler(users, workouts)
 	protected.GET("/trainee/workout-blocks", workoutHandler.ListMyWorkoutBlocks)
 
+	// A trainee's training log: block → week → day, with videos and notes.
+	logHandler := handlers.NewTrainingLogHandler(users, workouts)
+	block := "/trainee/workout-blocks/:blockId"
+	day := block + "/weeks/:week/days/:day"
+	protected.GET(block, logHandler.GetBlock)
+	protected.GET(block+"/weeks/:week", logHandler.GetWeek)
+	protected.GET(day, logHandler.GetDay)
+	protected.POST(day+"/videos", logHandler.AddVideo)
+	protected.PUT(day+"/summary", logHandler.SaveSummary)
+	protected.PUT("/trainee/videos/:videoId", logHandler.UpdateVideo)
+	protected.DELETE("/trainee/videos/:videoId", logHandler.DeleteVideo)
+
 	return e
 }

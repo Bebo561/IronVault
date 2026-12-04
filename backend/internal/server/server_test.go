@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	fbauth "firebase.google.com/go/v4/auth"
 
@@ -138,10 +139,59 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 		{"trainee edits profile", http.MethodPut, "/api/v1/users/me", "trainee-token", `{"displayName":"Tina T","photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"}`, http.StatusOK, `"photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"`},
 		{"trainee lists workout blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "trainee-token", "", http.StatusOK, "[]"},
 		{"coach can't list trainee blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "coach-token", "", http.StatusForbidden, ""},
+		{"unknown block is 404", http.MethodGet, "/api/v1/trainee/workout-blocks/nope", "trainee-token", "", http.StatusNotFound, ""},
 	}
 
 	for _, step := range steps {
 		rec := call(t, srv, step.method, step.path, step.token, step.body)
+		if rec.Code != step.wantStatus {
+			t.Fatalf("%s: status = %d, want %d; body=%s", step.name, rec.Code, step.wantStatus, rec.Body)
+		}
+		if step.wantBody != "" && !strings.Contains(rec.Body.String(), step.wantBody) {
+			t.Fatalf("%s: body %s does not contain %s", step.name, rec.Body, step.wantBody)
+		}
+	}
+}
+
+// TestTrainingLogFlow checks the block → week → day routes are wired up:
+// upload a video, write a note, see the counts, then delete the video.
+func TestTrainingLogFlow(t *testing.T) {
+	workouts := store.NewMemoryWorkoutStore()
+	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
+	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), workouts)
+
+	call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`)
+	call(t, srv, http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`)
+	block := &models.WorkoutBlock{ID: "b1", TraineeID: "trainee-1", Title: "Strength", Weeks: 2, DaysPerWeek: 3, StartDate: time.Now()}
+	if err := workouts.CreateWorkoutBlock(context.Background(), block); err != nil {
+		t.Fatal(err)
+	}
+
+	day := "/api/v1/trainee/workout-blocks/b1/weeks/1/days/2"
+	video := `{"title":"Bench","note":"Smooth","videoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/v.mp4","storagePath":"workout-videos/trainee-1/b1/v.mp4"}`
+
+	rec := call(t, srv, http.MethodPost, day+"/videos", "trainee-token", video)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add video: %d %s", rec.Code, rec.Body)
+	}
+	var created models.WorkoutVideo
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	steps := []struct {
+		name, method, path, body string
+		wantStatus               int
+		wantBody                 string
+	}{
+		{"save note", http.MethodPut, day + "/summary", `{"summary":"Felt strong"}`, http.StatusOK, "Felt strong"},
+		{"day page", http.MethodGet, day, "", http.StatusOK, `"summary":"Felt strong"`},
+		{"week page", http.MethodGet, "/api/v1/trainee/workout-blocks/b1/weeks/1", "", http.StatusOK, `{"day":2,"videoCount":1,"hasSummary":true}`},
+		{"block page", http.MethodGet, "/api/v1/trainee/workout-blocks/b1", "", http.StatusOK, `"videoCount":1,"daysLogged":1`},
+		{"edit video", http.MethodPut, "/api/v1/trainee/videos/" + created.ID, `{"title":"Bench 5x5","note":""}`, http.StatusOK, "Bench 5x5"},
+		{"delete video", http.MethodDelete, "/api/v1/trainee/videos/" + created.ID, "", http.StatusNoContent, ""},
+		{"day page after delete", http.MethodGet, day, "", http.StatusOK, `"videos":[]`},
+	}
+	for _, step := range steps {
+		rec := call(t, srv, step.method, step.path, "trainee-token", step.body)
 		if rec.Code != step.wantStatus {
 			t.Fatalf("%s: status = %d, want %d; body=%s", step.name, rec.Code, step.wantStatus, rec.Body)
 		}

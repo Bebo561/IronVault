@@ -572,3 +572,250 @@ button.danger:hover:not(:disabled) {
     padding: 0.3rem;
   }
 }
+
+/* ---- Training log: block, week and day pages ---- */
+
+/* Tiles that are links: no underline, lift a little on hover */
+a.tile-link {
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform 0.1s,
+    border-color 0.1s;
+}
+
+a.tile-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--red);
+}
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.breadcrumbs a {
+  text-decoration: none;
+}
+
+.breadcrumbs [aria-current='page'] {
+  color: var(--text);
+}
+
+.page-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.page-title-row h2 {
+  margin: 0;
+}
+
+.page-title-row.spread {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.block-facts {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.small-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.small-tile strong {
+  font-size: 1.1rem;
+}
+
+.small-tile .muted {
+  font-size: 0.85rem;
+}
+
+.small-tile.current {
+  border: 2px solid var(--red);
+}
+
+.small-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.current-badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--red);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.tile-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.done {
+  color: #86efac;
+}
+
+/* Day page */
+button.upload-button {
+  width: auto;
+  padding: 0.7rem 1.25rem;
+}
+
+.upload-panel {
+  margin-bottom: 1.5rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--red);
+  border-radius: 10px;
+}
+
+.upload-panel h3 {
+  margin-top: 0;
+}
+
+textarea {
+  padding: 0.65rem 0.75rem;
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.25);
+}
+
+input[type='file'] {
+  padding: 0.5rem;
+}
+
+.button-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.button-row button {
+  width: auto;
+}
+
+.progress {
+  position: relative;
+  height: 1.75rem;
+  overflow: hidden;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--red);
+  transition: width 0.2s;
+}
+
+.progress span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.video-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.video-card {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) 1fr;
+  gap: 1.25rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.video-card video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: black;
+  border-radius: 6px;
+}
+
+.video-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.video-card-body h4 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.video-card-body .button-row {
+  margin-top: auto;
+}
+
+.video-note {
+  margin: 0;
+  white-space: pre-wrap; /* keep the line breaks the trainee typed */
+}
+
+.summary-box {
+  margin-top: 2rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--red);
+  border-radius: 10px;
+}
+
+.summary-box h3 {
+  margin: 0 0 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .video-card {
+    grid-template-columns: 1fr;
+  }
+}

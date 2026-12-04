@@ -10,6 +10,8 @@ export interface WorkoutBlock {
   title: string
   description: string
   weeks: number
+  /** Training days in each week (0 means 7). */
+  daysPerWeek: number
   /** ISO date string, e.g. "2027-01-04T00:00:00Z" */
   startDate: string
   createdAt: string
@@ -17,7 +19,127 @@ export interface WorkoutBlock {
   status: WorkoutStatus
 }
 
+/** A video a trainee uploaded for one day (Go: models.WorkoutVideo). */
+export interface WorkoutVideo {
+  id: string
+  blockId: string
+  traineeId: string
+  week: number
+  day: number
+  title: string
+  note: string
+  videoUrl: string
+  storagePath: string
+  createdAt: string
+}
+
+/** One week tile on the block page. */
+export interface WeekProgress {
+  week: number
+  startDate: string
+  endDate: string
+  videoCount: number
+  daysLogged: number
+  isCurrent: boolean
+}
+
+export interface BlockDetail {
+  block: WorkoutBlock
+  weeks: WeekProgress[]
+}
+
+/** One day tile on the week page. */
+export interface DayProgress {
+  day: number
+  videoCount: number
+  hasSummary: boolean
+}
+
+export interface WeekDetail {
+  block: WorkoutBlock
+  week: number
+  startDate: string
+  endDate: string
+  days: DayProgress[]
+}
+
+export interface DayDetail {
+  block: WorkoutBlock
+  week: number
+  day: number
+  videos: WorkoutVideo[]
+  /** The "how did the workout feel?" note ("" if not written yet). */
+  summary: string
+}
+
+const BASE = '/api/v1/trainee'
+
+/** Builds the API path for a block, week or day. */
+function blockPath(blockId: string, week?: number, day?: number): string {
+  let path = `${BASE}/workout-blocks/${encodeURIComponent(blockId)}`
+  if (week !== undefined) path += `/weeks/${week}`
+  if (day !== undefined) path += `/days/${day}`
+  return path
+}
+
 /** Lists the signed-in trainee's workout blocks, newest first. */
 export function listMyWorkoutBlocks(): Promise<WorkoutBlock[]> {
-  return apiFetch<WorkoutBlock[]>('/api/v1/trainee/workout-blocks')
+  return apiFetch<WorkoutBlock[]>(`${BASE}/workout-blocks`)
+}
+
+/** The block page: the block plus progress for each week. */
+export function getBlockDetail(blockId: string): Promise<BlockDetail> {
+  return apiFetch<BlockDetail>(blockPath(blockId))
+}
+
+/** The week page: the week's dates plus progress for each day. */
+export function getWeekDetail(blockId: string, week: number): Promise<WeekDetail> {
+  return apiFetch<WeekDetail>(blockPath(blockId, week))
+}
+
+/** The day page: the day's videos and its "how it felt" note. */
+export function getDayDetail(blockId: string, week: number, day: number): Promise<DayDetail> {
+  return apiFetch<DayDetail>(blockPath(blockId, week, day))
+}
+
+/** Saves a video's details after its file was uploaded to Firebase Storage. */
+export function addVideo(
+  blockId: string,
+  week: number,
+  day: number,
+  video: { title: string; note: string; videoUrl: string; storagePath: string },
+): Promise<WorkoutVideo> {
+  return apiFetch<WorkoutVideo>(`${blockPath(blockId, week, day)}/videos`, {
+    method: 'POST',
+    body: JSON.stringify(video),
+  })
+}
+
+/** Changes a video's title and note. */
+export function updateVideo(
+  videoId: string,
+  changes: { title: string; note: string },
+): Promise<WorkoutVideo> {
+  return apiFetch<WorkoutVideo>(`${BASE}/videos/${encodeURIComponent(videoId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(changes),
+  })
+}
+
+/** Deletes a video's record. (Delete the file too, with deleteWorkoutVideoFile.) */
+export function deleteVideo(videoId: string): Promise<void> {
+  return apiFetch<void>(`${BASE}/videos/${encodeURIComponent(videoId)}`, { method: 'DELETE' })
+}
+
+/** Saves the "how did the workout feel?" note for a day. */
+export function saveDaySummary(
+  blockId: string,
+  week: number,
+  day: number,
+  summary: string,
+): Promise<void> {
+  return apiFetch<void>(`${blockPath(blockId, week, day)}/summary`, {
+    method: 'PUT',
+    body: JSON.stringify({ summary }),
+  })
 }

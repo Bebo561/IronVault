@@ -8,16 +8,30 @@ import (
 	"github.com/bebo561/ironvault/backend/internal/models"
 )
 
-// MemoryWorkoutStore keeps workout blocks in a slice. It's only meant for tests.
+// MemoryWorkoutStore keeps workout data in memory. It's only meant for tests.
 type MemoryWorkoutStore struct {
-	mu     sync.Mutex
-	blocks []models.WorkoutBlock
+	mu      sync.Mutex
+	blocks  []models.WorkoutBlock
+	videos  map[string]models.WorkoutVideo // by video ID
+	dayLogs map[string]models.DayLog       // by day log ID
+	nextID  int                            // used to make up IDs
 }
 
 // NewMemoryWorkoutStore creates an empty in-memory store.
 func NewMemoryWorkoutStore() *MemoryWorkoutStore {
-	return &MemoryWorkoutStore{}
+	return &MemoryWorkoutStore{
+		videos:  make(map[string]models.WorkoutVideo),
+		dayLogs: make(map[string]models.DayLog),
+	}
 }
+
+// makeID returns a new unique ID like "video-3". Call it with s.mu locked.
+func (s *MemoryWorkoutStore) makeID(prefix string) string {
+	s.nextID++
+	return fmt.Sprintf("%s-%d", prefix, s.nextID)
+}
+
+// ---- Workout blocks ----
 
 func (s *MemoryWorkoutStore) ListWorkoutBlocksForTrainee(_ context.Context, traineeID string) ([]models.WorkoutBlock, error) {
 	s.mu.Lock()
@@ -34,13 +48,106 @@ func (s *MemoryWorkoutStore) ListWorkoutBlocksForTrainee(_ context.Context, trai
 	return result, nil
 }
 
+func (s *MemoryWorkoutStore) GetWorkoutBlock(_ context.Context, id string) (*models.WorkoutBlock, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, block := range s.blocks {
+		if block.ID == id {
+			return &block, nil
+		}
+	}
+	return nil, ErrWorkoutBlockNotFound
+}
+
 func (s *MemoryWorkoutStore) CreateWorkoutBlock(_ context.Context, block *models.WorkoutBlock) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if block.ID == "" {
-		block.ID = fmt.Sprintf("block-%d", len(s.blocks)+1)
+		block.ID = s.makeID("block")
 	}
 	s.blocks = append(s.blocks, *block)
+	return nil
+}
+
+// ---- Videos ----
+
+func (s *MemoryWorkoutStore) ListVideosForBlock(_ context.Context, blockID string) ([]models.WorkoutVideo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.WorkoutVideo{}
+	for _, video := range s.videos {
+		if video.BlockID == blockID {
+			result = append(result, video)
+		}
+	}
+
+	sortVideosOldestFirst(result)
+	return result, nil
+}
+
+func (s *MemoryWorkoutStore) GetVideo(_ context.Context, id string) (*models.WorkoutVideo, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	video, ok := s.videos[id]
+	if !ok {
+		return nil, ErrVideoNotFound
+	}
+	return &video, nil
+}
+
+func (s *MemoryWorkoutStore) CreateVideo(_ context.Context, video *models.WorkoutVideo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if video.ID == "" {
+		video.ID = s.makeID("video")
+	}
+	s.videos[video.ID] = *video
+	return nil
+}
+
+func (s *MemoryWorkoutStore) UpdateVideo(_ context.Context, video *models.WorkoutVideo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.videos[video.ID]; !ok {
+		return ErrVideoNotFound
+	}
+	s.videos[video.ID] = *video
+	return nil
+}
+
+func (s *MemoryWorkoutStore) DeleteVideo(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.videos, id)
+	return nil
+}
+
+// ---- Day logs ----
+
+func (s *MemoryWorkoutStore) ListDayLogsForBlock(_ context.Context, blockID string) ([]models.DayLog, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.DayLog{}
+	for _, log := range s.dayLogs {
+		if log.BlockID == blockID {
+			result = append(result, log)
+		}
+	}
+	return result, nil
+}
+
+func (s *MemoryWorkoutStore) SaveDayLog(_ context.Context, log *models.DayLog) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.dayLogs[log.ID] = *log
 	return nil
 }

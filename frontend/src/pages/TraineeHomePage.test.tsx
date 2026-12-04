@@ -25,6 +25,7 @@ function block(overrides: Partial<WorkoutBlock>): WorkoutBlock {
     title: 'Block',
     description: '',
     weeks: 4,
+    daysPerWeek: 4,
     startDate: '2027-01-04T00:00:00Z',
     createdAt: '2026-12-01T00:00:00Z',
     status: 'upcoming',
@@ -73,6 +74,9 @@ describe('TraineeHomePage', () => {
     expect(screen.getByText('Active')).toHaveClass('status-badge', 'active')
     expect(screen.getByText('Completed')).toHaveClass('status-badge', 'completed')
     expect(screen.getByText(/Starts Jan 4, 2027/)).toBeInTheDocument()
+
+    // Each tile opens its block page.
+    expect(screen.getByRole('link', { name: /Peaking/ })).toHaveAttribute('href', '/blocks/1')
   })
 
   it('shows an empty state when there are no workout blocks', async () => {

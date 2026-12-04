@@ -4,14 +4,20 @@ import (
 	"context"
 
 	"cloud.google.com/go/firestore"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/bebo561/ironvault/backend/internal/models"
 )
 
-// workoutBlocksCollection is the Firestore collection for workout blocks.
-const workoutBlocksCollection = "workoutBlocks"
+// The Firestore collections used by FirestoreWorkoutStore.
+const (
+	workoutBlocksCollection = "workoutBlocks"
+	workoutVideosCollection = "workoutVideos"
+	dayLogsCollection       = "dayLogs"
+)
 
-// FirestoreWorkoutStore saves workout blocks in Cloud Firestore.
+// FirestoreWorkoutStore saves workout blocks, videos and day logs in Cloud Firestore.
 type FirestoreWorkoutStore struct {
 	client *firestore.Client
 }
@@ -20,6 +26,8 @@ type FirestoreWorkoutStore struct {
 func NewFirestoreWorkoutStore(client *firestore.Client) *FirestoreWorkoutStore {
 	return &FirestoreWorkoutStore{client: client}
 }
+
+// ---- Workout blocks ----
 
 // ListWorkoutBlocksForTrainee finds every block whose "traineeId" matches.
 func (s *FirestoreWorkoutStore) ListWorkoutBlocksForTrainee(ctx context.Context, traineeID string) ([]models.WorkoutBlock, error) {
@@ -42,18 +50,122 @@ func (s *FirestoreWorkoutStore) ListWorkoutBlocksForTrainee(ctx context.Context,
 	return blocks, nil
 }
 
-// CreateWorkoutBlock adds a new document to the workoutBlocks collection.
-func (s *FirestoreWorkoutStore) CreateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error {
-	collection := s.client.Collection(workoutBlocksCollection)
-
-	var doc *firestore.DocumentRef
-	if block.ID == "" {
-		doc = collection.NewDoc() // Firestore makes up a unique ID
-		block.ID = doc.ID
-	} else {
-		doc = collection.Doc(block.ID)
+// GetWorkoutBlock loads the document workoutBlocks/{id}.
+func (s *FirestoreWorkoutStore) GetWorkoutBlock(ctx context.Context, id string) (*models.WorkoutBlock, error) {
+	doc, err := s.client.Collection(workoutBlocksCollection).Doc(id).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return nil, ErrWorkoutBlockNotFound
+	}
+	if err != nil {
+		return nil, err
 	}
 
+	var block models.WorkoutBlock
+	if err := doc.DataTo(&block); err != nil {
+		return nil, err
+	}
+	block.ID = doc.Ref.ID
+	return &block, nil
+}
+
+// CreateWorkoutBlock adds a new document to the workoutBlocks collection.
+func (s *FirestoreWorkoutStore) CreateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error {
+	doc := newDoc(s.client.Collection(workoutBlocksCollection), &block.ID)
 	_, err := doc.Create(ctx, block)
 	return err
+}
+
+// ---- Videos ----
+
+// ListVideosForBlock finds every video whose "blockId" matches.
+func (s *FirestoreWorkoutStore) ListVideosForBlock(ctx context.Context, blockID string) ([]models.WorkoutVideo, error) {
+	docs, err := s.client.Collection(workoutVideosCollection).Where("blockId", "==", blockID).Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+
+	videos := make([]models.WorkoutVideo, 0, len(docs))
+	for _, doc := range docs {
+		var video models.WorkoutVideo
+		if err := doc.DataTo(&video); err != nil {
+			return nil, err
+		}
+		videos = append(videos, video)
+	}
+
+	sortVideosOldestFirst(videos)
+	return videos, nil
+}
+
+// GetVideo loads the document workoutVideos/{id}.
+func (s *FirestoreWorkoutStore) GetVideo(ctx context.Context, id string) (*models.WorkoutVideo, error) {
+	doc, err := s.client.Collection(workoutVideosCollection).Doc(id).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return nil, ErrVideoNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var video models.WorkoutVideo
+	if err := doc.DataTo(&video); err != nil {
+		return nil, err
+	}
+	return &video, nil
+}
+
+// CreateVideo adds a new document to the workoutVideos collection.
+func (s *FirestoreWorkoutStore) CreateVideo(ctx context.Context, video *models.WorkoutVideo) error {
+	doc := newDoc(s.client.Collection(workoutVideosCollection), &video.ID)
+	_, err := doc.Create(ctx, video)
+	return err
+}
+
+// UpdateVideo overwrites the document workoutVideos/{id}.
+func (s *FirestoreWorkoutStore) UpdateVideo(ctx context.Context, video *models.WorkoutVideo) error {
+	_, err := s.client.Collection(workoutVideosCollection).Doc(video.ID).Set(ctx, video)
+	return err
+}
+
+// DeleteVideo removes the document workoutVideos/{id}.
+func (s *FirestoreWorkoutStore) DeleteVideo(ctx context.Context, id string) error {
+	_, err := s.client.Collection(workoutVideosCollection).Doc(id).Delete(ctx)
+	return err
+}
+
+// ---- Day logs ----
+
+// ListDayLogsForBlock finds every day log whose "blockId" matches.
+func (s *FirestoreWorkoutStore) ListDayLogsForBlock(ctx context.Context, blockID string) ([]models.DayLog, error) {
+	docs, err := s.client.Collection(dayLogsCollection).Where("blockId", "==", blockID).Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+
+	logs := make([]models.DayLog, 0, len(docs))
+	for _, doc := range docs {
+		var log models.DayLog
+		if err := doc.DataTo(&log); err != nil {
+			return nil, err
+		}
+		logs = append(logs, log)
+	}
+	return logs, nil
+}
+
+// SaveDayLog writes dayLogs/{id}, replacing it if it already exists.
+func (s *FirestoreWorkoutStore) SaveDayLog(ctx context.Context, log *models.DayLog) error {
+	_, err := s.client.Collection(dayLogsCollection).Doc(log.ID).Set(ctx, log)
+	return err
+}
+
+// newDoc returns a document reference for a new record. If *id is empty,
+// Firestore makes up a unique ID and we store it in *id.
+func newDoc(collection *firestore.CollectionRef, id *string) *firestore.DocumentRef {
+	if *id == "" {
+		doc := collection.NewDoc()
+		*id = doc.ID
+		return doc
+	}
+	return collection.Doc(*id)
 }
