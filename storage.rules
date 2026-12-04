@@ -15,5 +15,22 @@ service firebase.storage {
                    && request.resource.size < 2 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+
+    // Workout videos live at workout-videos/{uid}/{blockId}/{file}.
+    match /workout-videos/{userId}/{allPaths=**} {
+      // Only the trainee who uploaded a video can read it directly.
+      // (The app shows videos using download links saved in Firestore.)
+      allow read: if request.auth != null && request.auth.uid == userId;
+
+      // Uploading: your own folder only, video files only, under 100 MB.
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && request.resource.size < 100 * 1024 * 1024
+                            && request.resource.contentType.matches('video/.*');
+
+      // Deleting is its own rule: a delete has no file attached, so the size
+      // and type checks above would always fail.
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
   }
 }

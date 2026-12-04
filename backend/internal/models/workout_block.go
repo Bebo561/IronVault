@@ -17,13 +17,40 @@ type WorkoutBlock struct {
 	CoachID     string    `json:"coachId" firestore:"coachId"`     // who created it
 	Title       string    `json:"title" firestore:"title"`
 	Description string    `json:"description" firestore:"description"`
-	Weeks       int       `json:"weeks" firestore:"weeks"`         // how long the block lasts
-	StartDate   time.Time `json:"startDate" firestore:"startDate"` // first day of the block
+	Weeks       int       `json:"weeks" firestore:"weeks"`             // how long the block lasts
+	DaysPerWeek int       `json:"daysPerWeek" firestore:"daysPerWeek"` // training days in each week (0 = use 7)
+	StartDate   time.Time `json:"startDate" firestore:"startDate"`     // first day of the block
 	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`
 
 	// Status is worked out from the dates every time we send a block to the
 	// frontend, so it's never saved (`firestore:"-"` means "skip this field").
 	Status string `json:"status" firestore:"-"`
+}
+
+// defaultDaysPerWeek is used when a block doesn't say how many days it has.
+const defaultDaysPerWeek = 7
+
+// Days returns how many training days each week of the block has.
+func (b WorkoutBlock) Days() int {
+	if b.DaysPerWeek <= 0 {
+		return defaultDaysPerWeek
+	}
+	return b.DaysPerWeek
+}
+
+// WeekStart returns the first moment of the given week (week 1 = StartDate).
+func (b WorkoutBlock) WeekStart(week int) time.Time {
+	return b.StartDate.AddDate(0, 0, 7*(week-1))
+}
+
+// HasWeek reports whether the block has the given week number (1, 2, 3, ...).
+func (b WorkoutBlock) HasWeek(week int) bool {
+	return week >= 1 && week <= b.Weeks
+}
+
+// HasWeekDay reports whether the block has the given week and day numbers.
+func (b WorkoutBlock) HasWeekDay(week, day int) bool {
+	return b.HasWeek(week) && day >= 1 && day <= b.Days()
 }
 
 // EndDate is the moment the block finishes: StartDate plus Weeks weeks.
