@@ -51,3 +51,10 @@ type UpdateProfileRequest struct {
 	DisplayName string `json:"displayName"`
 	PhotoURL    string `json:"photoUrl"`
 }
+
+// TraineeOverview is what a coach sees on a lifter's page:
+// the lifter's profile and their workout blocks.
+type TraineeOverview struct {
+	Trainee User           `json:"trainee"`
+	Blocks  []WorkoutBlock `json:"blocks"`
+}

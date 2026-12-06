@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { getWeekDetail } from '../lib/workouts'
-import { testBlock } from '../test/trainingFixtures'
+import { testBlock, testTrainee } from '../test/trainingFixtures'
 import { makeProfile, renderWithAuth } from '../test/renderWithAuth'
 import { WeekPage } from './WeekPage'
 
@@ -12,6 +12,7 @@ describe('WeekPage', () => {
   it('shows a tile for each training day', async () => {
     vi.mocked(getWeekDetail).mockResolvedValue({
       block: testBlock,
+      trainee: testTrainee,
       week: 2,
       startDate: '2027-01-11T00:00:00Z',
       endDate: '2027-01-17T00:00:00Z',

@@ -1,10 +1,18 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteWorkoutVideoFile, uploadWorkoutVideo } from '../lib/videos'
-import { addVideo, deleteVideo, getDayDetail, saveDaySummary, updateVideo } from '../lib/workouts'
-import { makeVideo, testBlock } from '../test/trainingFixtures'
+import {
+  addComment,
+  addVideo,
+  deleteComment,
+  deleteVideo,
+  getDayDetail,
+  saveDaySummary,
+  updateVideo,
+} from '../lib/workouts'
+import { makeComment, makeVideo, testBlock, testTrainee } from '../test/trainingFixtures'
 import { makeProfile, renderWithAuth } from '../test/renderWithAuth'
 import { DayPage } from './DayPage'
 
@@ -14,6 +22,8 @@ vi.mock('../lib/workouts', () => ({
   updateVideo: vi.fn(),
   deleteVideo: vi.fn(),
   saveDaySummary: vi.fn(),
+  addComment: vi.fn(),
+  deleteComment: vi.fn(),
 }))
 vi.mock('../lib/videos', () => ({
   uploadWorkoutVideo: vi.fn(),
@@ -27,12 +37,15 @@ function videoFile(sizeBytes = 1000, type = 'video/mp4'): File {
   return new File([new Uint8Array(sizeBytes)], 'bench.mp4', { type })
 }
 
-function renderPage() {
+const trainee = makeProfile({ role: 'trainee' })
+const coach = makeProfile({ uid: 'coach-1', displayName: 'Coach Carter', role: 'coach' })
+
+function renderPage(profile = trainee) {
   return renderWithAuth(
     <Routes>
       <Route path="/blocks/:blockId/weeks/:week/days/:day" element={<DayPage />} />
     </Routes>,
-    { profile: makeProfile({ role: 'trainee' }), route: '/blocks/b1/weeks/2/days/3' },
+    { profile, route: '/blocks/b1/weeks/2/days/3' },
   )
 }
 
@@ -48,10 +61,12 @@ describe('DayPage', () => {
   beforeEach(() => {
     vi.mocked(getDayDetail).mockResolvedValue({
       block: testBlock,
+      trainee: testTrainee,
       week: 2,
       day: 3,
       videos: [squat],
       summary: 'Felt strong',
+      comments: [],
     })
     vi.mocked(deleteWorkoutVideoFile).mockResolvedValue(undefined)
   })
@@ -73,7 +88,7 @@ describe('DayPage', () => {
   })
 
   it('shows an empty state with no videos', async () => {
-    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, week: 2, day: 3, videos: [], summary: '' })
+    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, videos: [], summary: '', comments: [] })
     renderPage()
     expect(await screen.findByText(/no videos yet/i)).toBeInTheDocument()
   })
@@ -199,5 +214,108 @@ describe('DayPage', () => {
 
     expect(saveDaySummary).toHaveBeenCalledWith('b1', 2, 3, 'Tired but good')
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+  })
+
+  // ---- Comments ----
+
+  it('shows comments under the right video and the day note, with a Coach label', async () => {
+    vi.mocked(getDayDetail).mockResolvedValue({
+      block: testBlock,
+      trainee: testTrainee,
+      week: 2,
+      day: 3,
+      videos: [squat],
+      summary: 'Felt strong',
+      comments: [
+        makeComment({ id: 'c1', text: 'Great depth!' }),
+        makeComment({ id: 'c2', authorId: 'user-123', authorName: 'Ada', authorRole: 'trainee', text: 'Thanks!' }),
+        makeComment({ id: 'c3', videoId: '', text: 'Rest up tomorrow' }),
+      ],
+    })
+    renderPage()
+
+    const videoCard = (await screen.findByRole('heading', { name: 'Squat top set' })).closest('article')!
+    const videoComments = within(videoCard).getAllByRole('listitem')
+    expect(videoComments).toHaveLength(2)
+    expect(videoComments[0]).toHaveTextContent('Coach Carter')
+    expect(within(videoComments[0]).getByText('Coach')).toHaveClass('coach-badge')
+    expect(videoComments[1]).toHaveTextContent('Thanks!')
+    expect(within(videoComments[1]).queryByText('Coach')).not.toBeInTheDocument()
+
+    const summaryBox = screen.getByText('Rest up tomorrow').closest('section')!
+    expect(summaryBox).toHaveClass('summary-box')
+
+    // Only your own comments can be deleted.
+    expect(screen.getAllByRole('button', { name: /delete comment/i })).toHaveLength(1)
+  })
+
+  it('posts a reply to a video', async () => {
+    const user = userEvent.setup()
+    const reply = makeComment({ id: 'c9', authorId: 'user-123', authorName: 'Ada', authorRole: 'trainee', text: 'Will do' })
+    vi.mocked(addComment).mockResolvedValue(reply)
+    renderPage()
+
+    await user.type(await screen.findByLabelText('Reply to Squat top set'), '  Will do ')
+    await user.click(within(screen.getByRole('heading', { name: 'Squat top set' }).closest('article')!).getByRole('button', { name: 'Reply' }))
+
+    expect(addComment).toHaveBeenCalledWith('b1', 2, 3, { videoId: 'v1', text: 'Will do' })
+    expect(await screen.findByText('Will do')).toBeInTheDocument()
+    expect(screen.getByLabelText('Reply to Squat top set')).toHaveValue('')
+  })
+
+  it('deletes your own comment after confirming', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(deleteComment).mockResolvedValue(undefined)
+    vi.mocked(getDayDetail).mockResolvedValue({
+      block: testBlock,
+      trainee: testTrainee,
+      week: 2,
+      day: 3,
+      videos: [],
+      summary: '',
+      comments: [makeComment({ id: 'c5', videoId: '', authorId: 'user-123', authorName: 'Ada', authorRole: 'trainee', text: 'Oops' })],
+    })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Delete comment: Oops' }))
+
+    expect(deleteComment).toHaveBeenCalledWith('c5')
+    await waitFor(() => expect(screen.queryByText('Oops')).not.toBeInTheDocument())
+  })
+
+  // ---- The coach's view ----
+
+  it("shows the coach a read-only day with the lifter's name in the breadcrumbs", async () => {
+    renderPage(coach)
+
+    expect(await screen.findByRole('heading', { name: 'Squat top set' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/trainees/user-123')
+    expect(screen.queryByRole('button', { name: /upload video/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    // The note is shown as text, not in a box the coach could type in.
+    expect(screen.getByText('Felt strong')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save note' })).not.toBeInTheDocument()
+  })
+
+  it('lets the coach reply to the day note', async () => {
+    const user = userEvent.setup()
+    vi.mocked(addComment).mockResolvedValue(makeComment({ id: 'c7', videoId: '', text: 'Good work' }))
+    renderPage(coach)
+
+    await user.type(await screen.findByLabelText('Reply to the day note'), 'Good work')
+    await user.click(within(screen.getByText('Felt strong').closest('section')!).getByRole('button', { name: 'Reply' }))
+
+    expect(addComment).toHaveBeenCalledWith('b1', 2, 3, { videoId: '', text: 'Good work' })
+    const posted = await screen.findByText('Good work')
+    expect(within(posted.closest('li')!).getByText('Coach')).toBeInTheDocument()
+  })
+
+  it('shows the coach an empty state without the upload hint', async () => {
+    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, videos: [], summary: '', comments: [] })
+    renderPage(coach)
+    expect(await screen.findByText('No videos uploaded yet.')).toBeInTheDocument()
+    expect(screen.getByText('No note yet.')).toBeInTheDocument()
   })
 })

@@ -27,6 +27,15 @@ type WorkoutBlock struct {
 	Status string `json:"status" firestore:"-"`
 }
 
+// BlockRequest is the JSON body a coach sends to create or edit a block.
+type BlockRequest struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	StartDate   string `json:"startDate"` // a date like "2027-01-04"
+	Weeks       int    `json:"weeks"`
+	DaysPerWeek int    `json:"daysPerWeek"`
+}
+
 // defaultDaysPerWeek is used when a block doesn't say how many days it has.
 const defaultDaysPerWeek = 7
 

@@ -162,13 +162,6 @@ a {
   color: var(--text-muted);
 }
 
-.dashboard-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-
 /* ---- Home and choose-role pages ---- */
 
 .auth-card.wide {
@@ -246,7 +239,7 @@ button.role-option.selected {
   box-shadow: 0 0 0 3px rgb(220 38 38 / 0.25);
 }
 
-/* Coach: add-trainee form and trainee list */
+/* Coach: add-a-lifter form */
 .add-form {
   display: flex;
   gap: 0.5rem;
@@ -258,38 +251,6 @@ button.role-option.selected {
 
 .add-form button {
   width: auto;
-}
-
-.trainee-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.trainee-list li,
-.coach-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
-  background: var(--input-bg);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--red);
-  border-radius: 6px;
-}
-
-.trainee-list li div,
-.coach-card {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.trainee-list .muted,
-.coach-card .muted {
-  font-size: 0.85rem;
 }
 
 button.danger {
@@ -817,5 +778,167 @@ input[type='file'] {
 @media (max-width: 640px) {
   .video-card {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Coach: lifter tiles and the lifter page ---- */
+
+.lifter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.lifter-tile {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--red);
+  border-radius: 10px;
+}
+
+.lifter-tile-text {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0; /* lets long emails shrink instead of overflowing */
+}
+
+.lifter-tile-text strong {
+  font-size: 1.1rem;
+}
+
+.lifter-tile-text .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.85rem;
+}
+
+.lifter-header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.lifter-header h2 {
+  margin: 0 0 0.25rem;
+}
+
+.lifter-header button {
+  width: auto;
+  margin-left: auto;
+}
+
+.block-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+/* ---- Comments ---- */
+
+.comment-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the card */
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.thread-heading {
+  margin: 1.25rem 0 0;
+}
+
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.comment {
+  padding: 0.6rem 0.75rem;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.comment.from-coach {
+  border-left: 3px solid var(--red);
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.coach-badge {
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+  background: var(--red);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.comment-text {
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
+}
+
+button.link-button {
+  width: auto;
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+
+button.link-button:hover:not(:disabled) {
+  background: none;
+  color: var(--red-light);
+  text-decoration: underline;
+}
+
+.comment-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.comment-form textarea {
+  flex: 1;
+  min-height: 2.4rem;
+}
+
+.comment-form button {
+  width: auto;
+}
+
+@media (max-width: 640px) {
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .lifter-header {
+    flex-wrap: wrap;
   }
 }

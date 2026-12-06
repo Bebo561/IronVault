@@ -1,10 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedLayout } from './components/ProtectedLayout'
-import { TraineeOnly } from './components/TraineeOnly'
+import { CoachOnly } from './components/CoachOnly'
 import { BlockPage } from './pages/BlockPage'
 import { ChooseRolePage } from './pages/ChooseRolePage'
 import { DayPage } from './pages/DayPage'
 import { HomePage } from './pages/HomePage'
+import { LifterPage } from './pages/LifterPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SignupPage } from './pages/SignupPage'
@@ -23,11 +24,15 @@ export default function App() {
         <Route path="/choose-role" element={<ChooseRolePage />} />
         <Route path="/profile" element={<ProfilePage />} />
 
-        {/* A trainee's training log: block → week → day */}
-        <Route element={<TraineeOnly />}>
-          <Route path="/blocks/:blockId" element={<BlockPage />} />
-          <Route path="/blocks/:blockId/weeks/:week" element={<WeekPage />} />
-          <Route path="/blocks/:blockId/weeks/:week/days/:day" element={<DayPage />} />
+        {/* The training log: block → week → day. The lifter and their coach
+            both use these pages (the backend checks who can see what). */}
+        <Route path="/blocks/:blockId" element={<BlockPage />} />
+        <Route path="/blocks/:blockId/weeks/:week" element={<WeekPage />} />
+        <Route path="/blocks/:blockId/weeks/:week/days/:day" element={<DayPage />} />
+
+        {/* A coach's view of one of their lifters */}
+        <Route element={<CoachOnly />}>
+          <Route path="/trainees/:traineeId" element={<LifterPage />} />
         </Route>
       </Route>
 

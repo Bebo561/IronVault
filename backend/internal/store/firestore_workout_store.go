@@ -15,6 +15,7 @@ const (
 	workoutBlocksCollection = "workoutBlocks"
 	workoutVideosCollection = "workoutVideos"
 	dayLogsCollection       = "dayLogs"
+	commentsCollection      = "comments"
 )
 
 // FirestoreWorkoutStore saves workout blocks, videos and day logs in Cloud Firestore.
@@ -72,6 +73,18 @@ func (s *FirestoreWorkoutStore) GetWorkoutBlock(ctx context.Context, id string) 
 func (s *FirestoreWorkoutStore) CreateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error {
 	doc := newDoc(s.client.Collection(workoutBlocksCollection), &block.ID)
 	_, err := doc.Create(ctx, block)
+	return err
+}
+
+// UpdateWorkoutBlock overwrites the document workoutBlocks/{id}.
+func (s *FirestoreWorkoutStore) UpdateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error {
+	_, err := s.client.Collection(workoutBlocksCollection).Doc(block.ID).Set(ctx, block)
+	return err
+}
+
+// DeleteWorkoutBlock removes the document workoutBlocks/{id}.
+func (s *FirestoreWorkoutStore) DeleteWorkoutBlock(ctx context.Context, id string) error {
+	_, err := s.client.Collection(workoutBlocksCollection).Doc(id).Delete(ctx)
 	return err
 }
 
@@ -156,6 +169,64 @@ func (s *FirestoreWorkoutStore) ListDayLogsForBlock(ctx context.Context, blockID
 // SaveDayLog writes dayLogs/{id}, replacing it if it already exists.
 func (s *FirestoreWorkoutStore) SaveDayLog(ctx context.Context, log *models.DayLog) error {
 	_, err := s.client.Collection(dayLogsCollection).Doc(log.ID).Set(ctx, log)
+	return err
+}
+
+// DeleteDayLog removes the document dayLogs/{id}.
+func (s *FirestoreWorkoutStore) DeleteDayLog(ctx context.Context, id string) error {
+	_, err := s.client.Collection(dayLogsCollection).Doc(id).Delete(ctx)
+	return err
+}
+
+// ---- Comments ----
+
+// ListCommentsForBlock finds every comment whose "blockId" matches.
+func (s *FirestoreWorkoutStore) ListCommentsForBlock(ctx context.Context, blockID string) ([]models.Comment, error) {
+	docs, err := s.client.Collection(commentsCollection).Where("blockId", "==", blockID).Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+
+	comments := make([]models.Comment, 0, len(docs))
+	for _, doc := range docs {
+		var comment models.Comment
+		if err := doc.DataTo(&comment); err != nil {
+			return nil, err
+		}
+		comments = append(comments, comment)
+	}
+
+	sortCommentsOldestFirst(comments)
+	return comments, nil
+}
+
+// GetComment loads the document comments/{id}.
+func (s *FirestoreWorkoutStore) GetComment(ctx context.Context, id string) (*models.Comment, error) {
+	doc, err := s.client.Collection(commentsCollection).Doc(id).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return nil, ErrCommentNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var comment models.Comment
+	if err := doc.DataTo(&comment); err != nil {
+		return nil, err
+	}
+	return &comment, nil
+}
+
+// CreateComment adds a new document to the comments collection.
+func (s *FirestoreWorkoutStore) CreateComment(ctx context.Context, comment *models.Comment) error {
+	doc := newDoc(s.client.Collection(commentsCollection), &comment.ID)
+	_, err := doc.Create(ctx, comment)
+	return err
+}
+
+// DeleteComment removes the document comments/{id}.
+func (s *FirestoreWorkoutStore) DeleteComment(ctx context.Context, id string) error {
+	_, err := s.client.Collection(commentsCollection).Doc(id).Delete(ctx)
 	return err
 }
 

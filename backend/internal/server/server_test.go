@@ -13,6 +13,7 @@ import (
 	fbauth "firebase.google.com/go/v4/auth"
 
 	"github.com/bebo561/ironvault/backend/internal/config"
+	"github.com/bebo561/ironvault/backend/internal/files"
 	"github.com/bebo561/ironvault/backend/internal/models"
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
@@ -49,7 +50,7 @@ func call(t *testing.T, srv http.Handler, method, path, token, body string) *htt
 
 func newTestServer() http.Handler {
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	return New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore())
+	return New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), &files.MemoryDeleter{})
 }
 
 func TestHealth(t *testing.T) {
@@ -139,7 +140,7 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 		{"trainee edits profile", http.MethodPut, "/api/v1/users/me", "trainee-token", `{"displayName":"Tina T","photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"}`, http.StatusOK, `"photoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/p.png"`},
 		{"trainee lists workout blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "trainee-token", "", http.StatusOK, "[]"},
 		{"coach can't list trainee blocks", http.MethodGet, "/api/v1/trainee/workout-blocks", "coach-token", "", http.StatusForbidden, ""},
-		{"unknown block is 404", http.MethodGet, "/api/v1/trainee/workout-blocks/nope", "trainee-token", "", http.StatusNotFound, ""},
+		{"unknown block is 404", http.MethodGet, "/api/v1/workout-blocks/nope", "trainee-token", "", http.StatusNotFound, ""},
 	}
 
 	for _, step := range steps {
@@ -158,7 +159,7 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 func TestTrainingLogFlow(t *testing.T) {
 	workouts := store.NewMemoryWorkoutStore()
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), workouts)
+	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), workouts, &files.MemoryDeleter{})
 
 	call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`)
 	call(t, srv, http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`)
@@ -168,6 +169,7 @@ func TestTrainingLogFlow(t *testing.T) {
 	}
 
 	day := "/api/v1/trainee/workout-blocks/b1/weeks/1/days/2"
+	dayPage := "/api/v1/workout-blocks/b1/weeks/1/days/2"
 	video := `{"title":"Bench","note":"Smooth","videoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/v.mp4","storagePath":"workout-videos/trainee-1/b1/v.mp4"}`
 
 	rec := call(t, srv, http.MethodPost, day+"/videos", "trainee-token", video)
@@ -183,12 +185,12 @@ func TestTrainingLogFlow(t *testing.T) {
 		wantBody                 string
 	}{
 		{"save note", http.MethodPut, day + "/summary", `{"summary":"Felt strong"}`, http.StatusOK, "Felt strong"},
-		{"day page", http.MethodGet, day, "", http.StatusOK, `"summary":"Felt strong"`},
-		{"week page", http.MethodGet, "/api/v1/trainee/workout-blocks/b1/weeks/1", "", http.StatusOK, `{"day":2,"videoCount":1,"hasSummary":true}`},
-		{"block page", http.MethodGet, "/api/v1/trainee/workout-blocks/b1", "", http.StatusOK, `"videoCount":1,"daysLogged":1`},
+		{"day page", http.MethodGet, dayPage, "", http.StatusOK, `"summary":"Felt strong"`},
+		{"week page", http.MethodGet, "/api/v1/workout-blocks/b1/weeks/1", "", http.StatusOK, `{"day":2,"videoCount":1,"hasSummary":true}`},
+		{"block page", http.MethodGet, "/api/v1/workout-blocks/b1", "", http.StatusOK, `"videoCount":1,"daysLogged":1`},
 		{"edit video", http.MethodPut, "/api/v1/trainee/videos/" + created.ID, `{"title":"Bench 5x5","note":""}`, http.StatusOK, "Bench 5x5"},
 		{"delete video", http.MethodDelete, "/api/v1/trainee/videos/" + created.ID, "", http.StatusNoContent, ""},
-		{"day page after delete", http.MethodGet, day, "", http.StatusOK, `"videos":[]`},
+		{"day page after delete", http.MethodGet, dayPage, "", http.StatusOK, `"videos":[]`},
 	}
 	for _, step := range steps {
 		rec := call(t, srv, step.method, step.path, "trainee-token", step.body)
@@ -198,5 +200,76 @@ func TestTrainingLogFlow(t *testing.T) {
 		if step.wantBody != "" && !strings.Contains(rec.Body.String(), step.wantBody) {
 			t.Fatalf("%s: body %s does not contain %s", step.name, rec.Body, step.wantBody)
 		}
+	}
+}
+
+// TestCoachBlockFlow walks through a coach managing a trainee's training:
+// add the trainee, create a block, the trainee uploads a video, the coach
+// comments on it, edits the block, and finally deletes it.
+func TestCoachBlockFlow(t *testing.T) {
+	deleter := &files.MemoryDeleter{}
+	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
+	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), deleter)
+
+	setup := []struct{ method, path, token, body string }{
+		{http.MethodPost, "/api/v1/users", "coach-token", `{"displayName":"Coach Carter"}`},
+		{http.MethodPut, "/api/v1/users/me/role", "coach-token", `{"role":"coach"}`},
+		{http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`},
+		{http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`},
+		{http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`},
+	}
+	for _, s := range setup {
+		if rec := call(t, srv, s.method, s.path, s.token, s.body); rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", s.method, s.path, rec.Code, rec.Body)
+		}
+	}
+
+	// The coach creates a block.
+	start := time.Now().UTC().Format("2006-01-02")
+	rec := call(t, srv, http.MethodPost, "/api/v1/coach/trainees/trainee-1/workout-blocks", "coach-token",
+		`{"title":"Strength","startDate":"`+start+`","weeks":2,"daysPerWeek":3}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create block: %d %s", rec.Code, rec.Body)
+	}
+	var block models.WorkoutBlock
+	_ = json.Unmarshal(rec.Body.Bytes(), &block)
+
+	// The trainee uploads a video.
+	rec = call(t, srv, http.MethodPost, "/api/v1/trainee/workout-blocks/"+block.ID+"/weeks/1/days/1/videos", "trainee-token",
+		`{"title":"Squat","videoUrl":"https://firebasestorage.googleapis.com/v0/b/x/o/v.mp4","storagePath":"workout-videos/trainee-1/`+block.ID+`/v.mp4"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add video: %d %s", rec.Code, rec.Body)
+	}
+	var video models.WorkoutVideo
+	_ = json.Unmarshal(rec.Body.Bytes(), &video)
+
+	dayPage := "/api/v1/workout-blocks/" + block.ID + "/weeks/1/days/1"
+	steps := []struct {
+		name, method, path, token, body string
+		wantStatus                      int
+		wantBody                        string
+	}{
+		{"coach sees the trainee's blocks", http.MethodGet, "/api/v1/coach/trainees/trainee-1", "coach-token", "", http.StatusOK, `"title":"Strength"`},
+		{"coach opens the day", http.MethodGet, dayPage, "coach-token", "", http.StatusOK, `"title":"Squat"`},
+		{"coach comments on the video", http.MethodPost, dayPage + "/comments", "coach-token", `{"videoId":"` + video.ID + `","text":"Great depth"}`, http.StatusCreated, `"authorRole":"coach"`},
+		{"trainee replies", http.MethodPost, dayPage + "/comments", "trainee-token", `{"videoId":"` + video.ID + `","text":"Thanks!"}`, http.StatusCreated, `"authorRole":"trainee"`},
+		{"trainee sees both comments", http.MethodGet, dayPage, "trainee-token", "", http.StatusOK, `"text":"Great depth"`},
+		{"coach can't upload videos", http.MethodPost, "/api/v1/trainee/workout-blocks/" + block.ID + "/weeks/1/days/1/videos", "coach-token", `{}`, http.StatusForbidden, ""},
+		{"coach edits the block", http.MethodPut, "/api/v1/coach/workout-blocks/" + block.ID, "coach-token", `{"title":"Strength 2","startDate":"` + start + `","weeks":3,"daysPerWeek":4}`, http.StatusOK, `"weeks":3`},
+		{"coach deletes the block", http.MethodDelete, "/api/v1/coach/workout-blocks/" + block.ID, "coach-token", "", http.StatusNoContent, ""},
+		{"the block is gone", http.MethodGet, "/api/v1/workout-blocks/" + block.ID, "trainee-token", "", http.StatusNotFound, ""},
+	}
+	for _, step := range steps {
+		rec := call(t, srv, step.method, step.path, step.token, step.body)
+		if rec.Code != step.wantStatus {
+			t.Fatalf("%s: status = %d, want %d; body=%s", step.name, rec.Code, step.wantStatus, rec.Body)
+		}
+		if step.wantBody != "" && !strings.Contains(rec.Body.String(), step.wantBody) {
+			t.Fatalf("%s: body %s does not contain %s", step.name, rec.Body, step.wantBody)
+		}
+	}
+
+	if paths := deleter.Paths(); len(paths) != 1 || paths[0] != video.StoragePath {
+		t.Errorf("deleted files = %v, want [%s]", paths, video.StoragePath)
 	}
 }

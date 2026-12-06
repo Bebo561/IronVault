@@ -2,14 +2,29 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Breadcrumbs } from '../components/Breadcrumbs'
+import { CommentThread } from '../components/CommentThread'
 import { UploadVideoForm } from '../components/UploadVideoForm'
 import { VideoCard } from '../components/VideoCard'
 import { useProfile } from '../contexts/profile'
-import { getDayDetail, saveDaySummary, type DayDetail, type WorkoutVideo } from '../lib/workouts'
+import { startCrumbs } from '../lib/breadcrumbs'
+import {
+  addComment,
+  deleteComment,
+  getDayDetail,
+  saveDaySummary,
+  type Comment,
+  type DayDetail,
+  type WorkoutVideo,
+} from '../lib/workouts'
 
-/** One training day: its videos, an upload button, and a "how it felt" note. */
+/**
+ * One training day: its videos, the "how it felt" note and the comments.
+ * The lifter can upload videos and write the note. Their coach can watch,
+ * read and reply.
+ */
 export function DayPage() {
   const { profile } = useProfile()
+  const isCoach = profile.role === 'coach'
   const { blockId = '', week: weekParam = '', day: dayParam = '' } = useParams()
   const week = Number(weekParam)
   const day = Number(dayParam)
@@ -33,14 +48,39 @@ export function DayPage() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [blockId, week, day])
 
-  // Helpers to update the list of videos on screen.
+  // Helpers to update the videos and comments on screen.
   function setVideos(change: (videos: WorkoutVideo[]) => WorkoutVideo[]) {
     setDetail((current) => (current ? { ...current, videos: change(current.videos) } : current))
+  }
+  function setComments(change: (comments: Comment[]) => Comment[]) {
+    setDetail((current) => (current ? { ...current, comments: change(current.comments) } : current))
   }
 
   function handleUploaded(video: WorkoutVideo) {
     setVideos((videos) => [...videos, video])
     setShowUpload(false)
+  }
+
+  function handleVideoDeleted(videoId: string) {
+    setVideos((videos) => videos.filter((v) => v.id !== videoId))
+    // The backend deleted the video's comments too.
+    setComments((comments) => comments.filter((c) => c.videoId !== videoId))
+  }
+
+  /** Builds the props for a comment thread. videoId "" is the day note's thread. */
+  function threadProps(videoId: string) {
+    return {
+      comments: detail?.comments.filter((c) => c.videoId === videoId) ?? [],
+      onAdd: async (text: string) => {
+        const comment = await addComment(blockId, week, day, { videoId, text })
+        setComments((comments) => [...comments, comment])
+        return comment
+      },
+      onDelete: async (comment: Comment) => {
+        await deleteComment(comment.id)
+        setComments((comments) => comments.filter((c) => c.id !== comment.id))
+      },
+    }
   }
 
   async function handleSaveSummary(e: FormEvent) {
@@ -64,7 +104,7 @@ export function DayPage() {
       <main className="app-main">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
+            ...startCrumbs(profile.role, detail?.trainee),
             { label: detail?.block.title ?? 'Block', to: `/blocks/${blockId}` },
             { label: `Week ${week}`, to: `/blocks/${blockId}/weeks/${week}` },
             { label: `Day ${day}` },
@@ -80,7 +120,7 @@ export function DayPage() {
               <h2>
                 Week {week} · Day {day}
               </h2>
-              {!showUpload && (
+              {!isCoach && !showUpload && (
                 <button type="button" className="upload-button" onClick={() => setShowUpload(true)}>
                   ＋ Upload video
                 </button>
@@ -100,52 +140,71 @@ export function DayPage() {
 
             <h3>Workout videos</h3>
             {detail.videos.length === 0 ? (
-              <p className="muted">No videos yet. Upload your first set!</p>
+              <p className="muted">{isCoach ? 'No videos uploaded yet.' : 'No videos yet. Upload your first set!'}</p>
             ) : (
               <div className="video-list">
                 {detail.videos.map((video) => (
                   <VideoCard
                     key={video.id}
                     video={video}
+                    readOnly={isCoach}
                     onChanged={(updated) =>
                       setVideos((videos) => videos.map((v) => (v.id === updated.id ? updated : v)))
                     }
-                    onDeleted={(id) => setVideos((videos) => videos.filter((v) => v.id !== id))}
-                  />
+                    onDeleted={handleVideoDeleted}
+                  >
+                    <CommentThread label={`Reply to ${video.title}`} {...threadProps(video.id)} />
+                  </VideoCard>
                 ))}
               </div>
             )}
 
-            <form className="summary-box" onSubmit={handleSaveSummary}>
-              <label>
-                <h3>How did this workout feel?</h3>
-                <textarea
-                  value={summary}
-                  onChange={(e) => {
-                    setSummary(e.target.value)
-                    setSummaryMessage('')
-                  }}
-                  maxLength={2000}
-                  rows={4}
-                  placeholder="Energy, sleep, aches, how heavy things felt…"
-                />
-              </label>
-              {summaryError && (
-                <p role="alert" className="error">
-                  {summaryError}
-                </p>
+            <section className="summary-box">
+              {isCoach ? (
+                <>
+                  <h3>How did this workout feel?</h3>
+                  {detail.summary ? (
+                    <p className="video-note">{detail.summary}</p>
+                  ) : (
+                    <p className="muted">No note yet.</p>
+                  )}
+                </>
+              ) : (
+                <form onSubmit={handleSaveSummary}>
+                  <label>
+                    <h3>How did this workout feel?</h3>
+                    <textarea
+                      value={summary}
+                      onChange={(e) => {
+                        setSummary(e.target.value)
+                        setSummaryMessage('')
+                      }}
+                      maxLength={2000}
+                      rows={4}
+                      placeholder="Energy, sleep, aches, how heavy things felt…"
+                    />
+                  </label>
+                  {summaryError && (
+                    <p role="alert" className="error">
+                      {summaryError}
+                    </p>
+                  )}
+                  <div className="button-row">
+                    {summaryMessage && (
+                      <span role="status" className="done">
+                        ✓ {summaryMessage}
+                      </span>
+                    )}
+                    <button type="submit" className="secondary" disabled={savingSummary}>
+                      {savingSummary ? 'Saving…' : 'Save note'}
+                    </button>
+                  </div>
+                </form>
               )}
-              <div className="button-row">
-                {summaryMessage && (
-                  <span role="status" className="done">
-                    ✓ {summaryMessage}
-                  </span>
-                )}
-                <button type="submit" className="secondary" disabled={savingSummary}>
-                  {savingSummary ? 'Saving…' : 'Save note'}
-                </button>
-              </div>
-            </form>
+
+              <h4 className="thread-heading">Comments</h4>
+              <CommentThread label="Reply to the day note" {...threadProps('')} />
+            </section>
           </>
         )}
       </main>

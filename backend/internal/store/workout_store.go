@@ -12,6 +12,7 @@ import (
 var (
 	ErrWorkoutBlockNotFound = errors.New("workout block not found")
 	ErrVideoNotFound        = errors.New("video not found")
+	ErrCommentNotFound      = errors.New("comment not found")
 )
 
 // WorkoutStore describes what we can do with workout blocks, their videos and
@@ -26,6 +27,10 @@ type WorkoutStore interface {
 	GetWorkoutBlock(ctx context.Context, id string) (*models.WorkoutBlock, error)
 	// CreateWorkoutBlock saves a new block. If block.ID is empty, an ID is generated.
 	CreateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error
+	// UpdateWorkoutBlock saves changes to an existing block.
+	UpdateWorkoutBlock(ctx context.Context, block *models.WorkoutBlock) error
+	// DeleteWorkoutBlock removes a block's record (not its videos, logs or comments).
+	DeleteWorkoutBlock(ctx context.Context, id string) error
 
 	// ---- Videos ----
 
@@ -46,6 +51,19 @@ type WorkoutStore interface {
 	ListDayLogsForBlock(ctx context.Context, blockID string) ([]models.DayLog, error)
 	// SaveDayLog creates the log, or overwrites it if it already exists.
 	SaveDayLog(ctx context.Context, log *models.DayLog) error
+	// DeleteDayLog removes a day log.
+	DeleteDayLog(ctx context.Context, id string) error
+
+	// ---- Comments ----
+
+	// ListCommentsForBlock returns every comment in a block, oldest first.
+	ListCommentsForBlock(ctx context.Context, blockID string) ([]models.Comment, error)
+	// GetComment returns one comment, or ErrCommentNotFound.
+	GetComment(ctx context.Context, id string) (*models.Comment, error)
+	// CreateComment saves a new comment. An ID is generated if comment.ID is empty.
+	CreateComment(ctx context.Context, comment *models.Comment) error
+	// DeleteComment removes a comment.
+	DeleteComment(ctx context.Context, id string) error
 }
 
 // sortNewestFirst sorts blocks so the latest start date comes first.
@@ -60,5 +78,12 @@ func sortNewestFirst(blocks []models.WorkoutBlock) {
 func sortVideosOldestFirst(videos []models.WorkoutVideo) {
 	sort.Slice(videos, func(i, j int) bool {
 		return videos[i].CreatedAt.Before(videos[j].CreatedAt)
+	})
+}
+
+// sortCommentsOldestFirst sorts comments in the order they were written.
+func sortCommentsOldestFirst(comments []models.Comment) {
+	sort.Slice(comments, func(i, j int) bool {
+		return comments[i].CreatedAt.Before(comments[j].CreatedAt)
 	})
 }

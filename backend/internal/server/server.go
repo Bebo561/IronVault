@@ -9,12 +9,13 @@ import (
 
 	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
+	"github.com/bebo561/ironvault/backend/internal/files"
 	"github.com/bebo561/ironvault/backend/internal/handlers"
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
 // New builds the Echo instance with middleware and routes registered.
-func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, workouts store.WorkoutStore) *echo.Echo {
+func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, workouts store.WorkoutStore, fileDeleter files.Deleter) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -52,17 +53,31 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	workoutHandler := handlers.NewWorkoutHandler(users, workouts)
 	protected.GET("/trainee/workout-blocks", workoutHandler.ListMyWorkoutBlocks)
 
-	// A trainee's training log: block → week → day, with videos and notes.
+	// The training log: block → week → day, with videos, notes and comments.
 	logHandler := handlers.NewTrainingLogHandler(users, workouts)
-	block := "/trainee/workout-blocks/:blockId"
+
+	// Viewing pages and commenting: the trainee and their coach.
+	block := "/workout-blocks/:blockId"
 	day := block + "/weeks/:week/days/:day"
 	protected.GET(block, logHandler.GetBlock)
 	protected.GET(block+"/weeks/:week", logHandler.GetWeek)
 	protected.GET(day, logHandler.GetDay)
-	protected.POST(day+"/videos", logHandler.AddVideo)
-	protected.PUT(day+"/summary", logHandler.SaveSummary)
+	protected.POST(day+"/comments", logHandler.AddComment)
+	protected.DELETE("/comments/:commentId", logHandler.DeleteComment)
+
+	// Uploading videos and writing day notes: the trainee only.
+	traineeDay := "/trainee/workout-blocks/:blockId/weeks/:week/days/:day"
+	protected.POST(traineeDay+"/videos", logHandler.AddVideo)
+	protected.PUT(traineeDay+"/summary", logHandler.SaveSummary)
 	protected.PUT("/trainee/videos/:videoId", logHandler.UpdateVideo)
 	protected.DELETE("/trainee/videos/:videoId", logHandler.DeleteVideo)
+
+	// Coaches managing their trainees' workout blocks.
+	coachBlocks := handlers.NewCoachBlockHandler(users, workouts, fileDeleter)
+	protected.GET("/coach/trainees/:uid", coachBlocks.GetTrainee)
+	protected.POST("/coach/trainees/:uid/workout-blocks", coachBlocks.CreateBlock)
+	protected.PUT("/coach/workout-blocks/:blockId", coachBlocks.UpdateBlock)
+	protected.DELETE("/coach/workout-blocks/:blockId", coachBlocks.DeleteBlock)
 
 	return e
 }
