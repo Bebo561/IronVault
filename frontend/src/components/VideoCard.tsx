@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { deleteWorkoutVideoFile } from '../lib/videos'
 import { deleteVideo, updateVideo, type WorkoutVideo } from '../lib/workouts'
 
@@ -6,10 +6,14 @@ interface VideoCardProps {
   video: WorkoutVideo
   onChanged: (video: WorkoutVideo) => void
   onDeleted: (videoId: string) => void
+  /** Hides Edit and Delete (for the coach, who can only watch and comment). */
+  readOnly?: boolean
+  /** Shown under the note, e.g. the comment thread. */
+  children?: ReactNode
 }
 
 /** One uploaded video with its title and note, plus Edit and Delete buttons. */
-export function VideoCard({ video, onChanged, onDeleted }: VideoCardProps) {
+export function VideoCard({ video, onChanged, onDeleted, readOnly = false, children }: VideoCardProps) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(video.title)
   const [note, setNote] = useState(video.note)
@@ -81,14 +85,16 @@ export function VideoCard({ video, onChanged, onDeleted }: VideoCardProps) {
           <>
             <h4>{video.title}</h4>
             {video.note ? <p className="video-note">{video.note}</p> : <p className="muted">No note</p>}
-            <div className="button-row">
-              <button type="button" className="secondary small" onClick={() => setEditing(true)} disabled={busy}>
-                Edit
-              </button>
-              <button type="button" className="danger small" onClick={() => void handleDelete()} disabled={busy}>
-                Delete
-              </button>
-            </div>
+            {!readOnly && (
+              <div className="button-row">
+                <button type="button" className="secondary small" onClick={() => setEditing(true)} disabled={busy}>
+                  Edit
+                </button>
+                <button type="button" className="danger small" onClick={() => void handleDelete()} disabled={busy}>
+                  Delete
+                </button>
+              </div>
+            )}
           </>
         )}
         {error && (
@@ -96,6 +102,7 @@ export function VideoCard({ video, onChanged, onDeleted }: VideoCardProps) {
             {error}
           </p>
         )}
+        {children}
       </div>
     </article>
   )

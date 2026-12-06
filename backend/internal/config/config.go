@@ -15,6 +15,10 @@ type Config struct {
 	// FirebaseCredentialsFile is an optional path to a service account JSON key.
 	// When empty, Application Default Credentials are used.
 	FirebaseCredentialsFile string
+	// FirebaseStorageBucket is the Storage bucket name, e.g. "my-app.appspot.com".
+	// It's needed to delete video files when a coach deletes a block.
+	// When empty, those files are left in Storage.
+	FirebaseStorageBucket string
 	// AllowedOrigins lists the origins permitted by CORS.
 	AllowedOrigins []string
 }
@@ -25,6 +29,7 @@ func Load() Config {
 		Port:                    getEnv("PORT", "8080"),
 		FirebaseProjectID:       os.Getenv("FIREBASE_PROJECT_ID"),
 		FirebaseCredentialsFile: os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
+		FirebaseStorageBucket:   os.Getenv("FIREBASE_STORAGE_BUCKET"),
 		AllowedOrigins:          splitList(getEnv("ALLOWED_ORIGINS", "http://localhost:5173")),
 	}
 }

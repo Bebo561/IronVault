@@ -19,10 +19,12 @@ const (
 	maxVideoTitleLength = 100
 	maxVideoNoteLength  = 1000
 	maxSummaryLength    = 2000
+	maxCommentLength    = 1000
 )
 
-// TrainingLogHandler handles a trainee's block → week → day pages:
-// viewing progress, uploading workout videos and writing day notes.
+// TrainingLogHandler handles the block → week → day pages: viewing progress
+// (trainee and coach), uploading workout videos and writing day notes
+// (trainee only), and comments (trainee and coach).
 type TrainingLogHandler struct {
 	Users    store.UserStore
 	Workouts store.WorkoutStore
@@ -117,13 +119,15 @@ func (h *TrainingLogHandler) loadMyVideo(c echo.Context) (*models.WorkoutVideo, 
 
 // ---- Pages ----
 
-// GetBlock handles GET /api/v1/trainee/workout-blocks/:blockId.
+// GetBlock handles GET /api/v1/workout-blocks/:blockId.
 // It returns the block plus a progress summary for each week.
+// The trainee and their coach can both use it.
 func (h *TrainingLogHandler) GetBlock(c echo.Context) error {
-	_, block, err := h.loadMyBlock(c)
+	access, err := loadViewableBlock(c, h.Users, h.Workouts)
 	if err != nil {
 		return err
 	}
+	block := access.Block
 
 	ctx := c.Request().Context()
 	videos, err := h.Workouts.ListVideosForBlock(ctx, block.ID)
@@ -160,16 +164,21 @@ func (h *TrainingLogHandler) GetBlock(c echo.Context) error {
 		}
 	}
 
-	return c.JSON(http.StatusOK, models.BlockDetail{Block: *block, Weeks: weeks})
+	return c.JSON(http.StatusOK, models.BlockDetail{
+		Block:   *block,
+		Trainee: models.SummaryOf(*access.Trainee),
+		Weeks:   weeks,
+	})
 }
 
-// GetWeek handles GET /api/v1/trainee/workout-blocks/:blockId/weeks/:week.
+// GetWeek handles GET /api/v1/workout-blocks/:blockId/weeks/:week.
 // It returns the week's dates plus a progress summary for each day.
 func (h *TrainingLogHandler) GetWeek(c echo.Context) error {
-	_, block, err := h.loadMyBlock(c)
+	access, err := loadViewableBlock(c, h.Users, h.Workouts)
 	if err != nil {
 		return err
 	}
+	block := access.Block
 	week, err := parseWeek(c, block)
 	if err != nil {
 		return err
@@ -203,6 +212,7 @@ func (h *TrainingLogHandler) GetWeek(c echo.Context) error {
 	start := block.WeekStart(week)
 	return c.JSON(http.StatusOK, models.WeekDetail{
 		Block:     *block,
+		Trainee:   models.SummaryOf(*access.Trainee),
 		Week:      week,
 		StartDate: start,
 		EndDate:   start.AddDate(0, 0, 6),
@@ -210,13 +220,14 @@ func (h *TrainingLogHandler) GetWeek(c echo.Context) error {
 	})
 }
 
-// GetDay handles GET /api/v1/trainee/workout-blocks/:blockId/weeks/:week/days/:day.
-// It returns the day's videos and its "how did it feel" note.
+// GetDay handles GET /api/v1/workout-blocks/:blockId/weeks/:week/days/:day.
+// It returns the day's videos, its "how did it feel" note and the comments.
 func (h *TrainingLogHandler) GetDay(c echo.Context) error {
-	_, block, err := h.loadMyBlock(c)
+	access, err := loadViewableBlock(c, h.Users, h.Workouts)
 	if err != nil {
 		return err
 	}
+	block := access.Block
 	week, day, err := parseWeekDay(c, block)
 	if err != nil {
 		return err
@@ -248,12 +259,26 @@ func (h *TrainingLogHandler) GetDay(c echo.Context) error {
 		}
 	}
 
+	// Keep only this day's comments.
+	allComments, err := h.Workouts.ListCommentsForBlock(ctx, block.ID)
+	if err != nil {
+		return err
+	}
+	comments := []models.Comment{}
+	for _, cm := range allComments {
+		if cm.Week == week && cm.Day == day {
+			comments = append(comments, cm)
+		}
+	}
+
 	return c.JSON(http.StatusOK, models.DayDetail{
-		Block:   *block,
-		Week:    week,
-		Day:     day,
-		Videos:  videos,
-		Summary: summary,
+		Block:    *block,
+		Trainee:  models.SummaryOf(*access.Trainee),
+		Week:     week,
+		Day:      day,
+		Videos:   videos,
+		Summary:  summary,
+		Comments: comments,
 	})
 }
 
@@ -333,14 +358,29 @@ func (h *TrainingLogHandler) UpdateVideo(c echo.Context) error {
 }
 
 // DeleteVideo handles DELETE /api/v1/trainee/videos/:videoId.
+// It also deletes the comments on the video.
 // The frontend deletes the file from Firebase Storage afterwards.
 func (h *TrainingLogHandler) DeleteVideo(c echo.Context) error {
 	video, err := h.loadMyVideo(c)
 	if err != nil {
 		return err
 	}
-	if err := h.Workouts.DeleteVideo(c.Request().Context(), video.ID); err != nil {
+
+	ctx := c.Request().Context()
+	if err := h.Workouts.DeleteVideo(ctx, video.ID); err != nil {
 		return err
+	}
+
+	comments, err := h.Workouts.ListCommentsForBlock(ctx, video.BlockID)
+	if err != nil {
+		return err
+	}
+	for _, cm := range comments {
+		if cm.VideoID == video.ID {
+			if err := h.Workouts.DeleteComment(ctx, cm.ID); err != nil {
+				return err
+			}
+		}
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -381,4 +421,87 @@ func (h *TrainingLogHandler) SaveSummary(c echo.Context) error {
 		return err
 	}
 	return c.JSON(http.StatusOK, log)
+}
+
+// ---- Comments ----
+
+// AddComment handles POST /api/v1/workout-blocks/:blockId/weeks/:week/days/:day/comments.
+//
+// The trainee and their coach can both comment. Send a videoId to reply to a
+// video, or leave it empty to reply to the day's "how it felt" note.
+func (h *TrainingLogHandler) AddComment(c echo.Context) error {
+	access, err := loadViewableBlock(c, h.Users, h.Workouts)
+	if err != nil {
+		return err
+	}
+	week, day, err := parseWeekDay(c, access.Block)
+	if err != nil {
+		return err
+	}
+
+	var req models.CreateCommentRequest
+	if err := c.Bind(&req); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return echo.NewHTTPError(http.StatusBadRequest, "comment text is required")
+	}
+	if tooLong(text, maxCommentLength) {
+		return echo.NewHTTPError(http.StatusBadRequest, "comment must be 1000 characters or fewer")
+	}
+
+	ctx := c.Request().Context()
+
+	// A video comment must be about a video on this same day.
+	if req.VideoID != "" {
+		video, err := h.Workouts.GetVideo(ctx, req.VideoID)
+		if errors.Is(err, store.ErrVideoNotFound) ||
+			(err == nil && (video.BlockID != access.Block.ID || video.Week != week || video.Day != day)) {
+			return echo.NewHTTPError(http.StatusBadRequest, "that video is not on this day")
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	comment := &models.Comment{
+		BlockID:    access.Block.ID,
+		TraineeID:  access.Trainee.UID,
+		Week:       week,
+		Day:        day,
+		VideoID:    req.VideoID,
+		AuthorID:   access.Viewer.UID,
+		AuthorName: access.Viewer.DisplayName,
+		AuthorRole: access.Viewer.Role,
+		Text:       text,
+		CreatedAt:  time.Now().UTC(),
+	}
+	if err := h.Workouts.CreateComment(ctx, comment); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusCreated, comment)
+}
+
+// DeleteComment handles DELETE /api/v1/comments/:commentId.
+// Only the person who wrote a comment can delete it (404 for anyone else).
+func (h *TrainingLogHandler) DeleteComment(c echo.Context) error {
+	user, err := currentProfile(c, h.Users)
+	if err != nil {
+		return err
+	}
+
+	ctx := c.Request().Context()
+	comment, err := h.Workouts.GetComment(ctx, c.Param("commentId"))
+	if errors.Is(err, store.ErrCommentNotFound) || (err == nil && comment.AuthorID != user.UID) {
+		return echo.NewHTTPError(http.StatusNotFound, "comment not found")
+	}
+	if err != nil {
+		return err
+	}
+
+	if err := h.Workouts.DeleteComment(ctx, comment.ID); err != nil {
+		return err
+	}
+	return c.NoContent(http.StatusNoContent)
 }

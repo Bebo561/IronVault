@@ -26,3 +26,18 @@ export function formatDateRange(startIso: string, endIso: string): string {
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
+
+/** Formats a moment like "Jan 4, 3:05 PM" in the viewer's own time zone (for comments). */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+/** Turns "2027-01-04T00:00:00Z" into "2027-01-04", the format date inputs use. */
+export function toDateInputValue(iso: string): string {
+  return iso.slice(0, 10)
+}

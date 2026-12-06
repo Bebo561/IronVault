@@ -1,4 +1,7 @@
-import type { WorkoutBlock, WorkoutVideo } from '../lib/workouts'
+import type { Comment, UserSummary, WorkoutBlock, WorkoutVideo } from '../lib/workouts'
+
+/** The lifter the test block belongs to. */
+export const testTrainee: UserSummary = { uid: 'user-123', displayName: 'Ada' }
 
 /** Test data shared by the block, week and day page tests. */
 export const testBlock: WorkoutBlock = {
@@ -26,6 +29,23 @@ export function makeVideo(overrides: Partial<WorkoutVideo> = {}): WorkoutVideo {
     videoUrl: 'https://firebasestorage.googleapis.com/v0/b/x/o/v1.mp4',
     storagePath: 'workout-videos/user-123/b1/1-squat.mp4',
     createdAt: '2027-01-12T10:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeComment(overrides: Partial<Comment> = {}): Comment {
+  return {
+    id: 'c1',
+    blockId: 'b1',
+    traineeId: 'user-123',
+    week: 2,
+    day: 3,
+    videoId: 'v1',
+    authorId: 'coach-1',
+    authorName: 'Coach Carter',
+    authorRole: 'coach',
+    text: 'Great depth!',
+    createdAt: '2027-01-12T11:00:00Z',
     ...overrides,
   }
 }

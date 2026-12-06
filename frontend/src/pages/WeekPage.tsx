@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Breadcrumbs } from '../components/Breadcrumbs'
+import { useProfile } from '../contexts/profile'
+import { startCrumbs } from '../lib/breadcrumbs'
 import { formatDateRange, plural } from '../lib/dates'
 import { getWeekDetail, type WeekDetail } from '../lib/workouts'
 
 /** One week of a block: a tile for each training day. */
 export function WeekPage() {
+  const { profile } = useProfile()
   const { blockId = '', week: weekParam = '' } = useParams()
   const week = Number(weekParam)
   const [detail, setDetail] = useState<WeekDetail | null>(null)
@@ -24,7 +27,7 @@ export function WeekPage() {
       <main className="app-main">
         <Breadcrumbs
           items={[
-            { label: 'Home', to: '/' },
+            ...startCrumbs(profile.role, detail?.trainee),
             { label: detail?.block.title ?? 'Block', to: `/blocks/${blockId}` },
             { label: `Week ${week}` },
           ]}

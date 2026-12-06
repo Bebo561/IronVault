@@ -22,6 +22,7 @@ func TestLoadFromEnv(t *testing.T) {
 	t.Setenv("PORT", "9000")
 	t.Setenv("FIREBASE_PROJECT_ID", "ironvault-test")
 	t.Setenv("ALLOWED_ORIGINS", "https://a.com, https://b.com ,")
+	t.Setenv("FIREBASE_STORAGE_BUCKET", "ironvault-test.appspot.com")
 
 	cfg := Load()
 	if cfg.Port != "9000" {
@@ -29,6 +30,9 @@ func TestLoadFromEnv(t *testing.T) {
 	}
 	if cfg.FirebaseProjectID != "ironvault-test" {
 		t.Errorf("FirebaseProjectID = %q", cfg.FirebaseProjectID)
+	}
+	if cfg.FirebaseStorageBucket != "ironvault-test.appspot.com" {
+		t.Errorf("FirebaseStorageBucket = %q", cfg.FirebaseStorageBucket)
 	}
 	if want := []string{"https://a.com", "https://b.com"}; !reflect.DeepEqual(cfg.AllowedOrigins, want) {
 		t.Errorf("AllowedOrigins = %v, want %v", cfg.AllowedOrigins, want)

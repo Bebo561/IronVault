@@ -22,11 +22,13 @@ const (
 )
 
 // logTest holds a TrainingLogHandler whose stores contain:
-//   - our coach and trainee (from helpers_test.go), plus a second trainee
+//   - our coach and trainee (from helpers_test.go), linked together,
+//     plus a second coach and a second trainee
 //   - "block-1": 3 weeks, 4 days per week, belongs to our trainee, started 10 days ago
 //   - "other-block": belongs to the second trainee
 type logTest struct {
 	h        *TrainingLogHandler
+	users    *store.MemoryUserStore
 	workouts *store.MemoryWorkoutStore
 }
 
@@ -36,7 +38,10 @@ func newLogTest(t *testing.T) logTest {
 	t.Helper()
 	users := store.NewMemoryUserStore()
 	seedUser(t, users, coachUser)
-	seedUser(t, users, traineeUser)
+	seedUser(t, users, otherCoach)
+	linked := traineeUser
+	linked.CoachID = coachUser.UID
+	seedUser(t, users, linked)
 	seedUser(t, users, otherTrainee)
 
 	workouts := store.NewMemoryWorkoutStore()
@@ -47,7 +52,7 @@ func newLogTest(t *testing.T) logTest {
 	addBlock(t, workouts, models.WorkoutBlock{
 		ID: "other-block", TraineeID: otherTrainee.UID, Title: "Not yours", Weeks: 2, StartDate: time.Now(),
 	})
-	return logTest{h: NewTrainingLogHandler(users, workouts), workouts: workouts}
+	return logTest{h: NewTrainingLogHandler(users, workouts), users: users, workouts: workouts}
 }
 
 // logContext builds a request context with URL parameters, e.g.
@@ -208,10 +213,61 @@ func TestPagesNotFound(t *testing.T) {
 	}
 }
 
-func TestPagesRejectCoaches(t *testing.T) {
+func TestCoachCanViewTheirTraineesPages(t *testing.T) {
 	lt := newLogTest(t)
+	lt.addVideo(t, 1, 1, "Squat")
+
+	c, rec := logContext(http.MethodGet, "", coachAuth, "blockId", "block-1")
+	if err := lt.h.GetBlock(c); err != nil {
+		t.Fatal(err)
+	}
+	block := decode[models.BlockDetail](t, rec)
+	if block.Trainee.UID != traineeUser.UID || block.Trainee.DisplayName != traineeUser.DisplayName {
+		t.Errorf("trainee = %+v", block.Trainee)
+	}
+
+	c, rec = logContext(http.MethodGet, "", coachAuth, dayParams("1", "1")...)
+	if err := lt.h.GetDay(c); err != nil {
+		t.Fatal(err)
+	}
+	if day := decode[models.DayDetail](t, rec); len(day.Videos) != 1 {
+		t.Errorf("coach sees %d videos, want 1", len(day.Videos))
+	}
+}
+
+func TestPagesHiddenFromOthers(t *testing.T) {
+	tests := []struct {
+		name string
+		user *auth.User
+	}{
+		{"another coach", &auth.User{UID: otherCoach.UID}},
+		{"another trainee", &auth.User{UID: otherTrainee.UID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lt := newLogTest(t)
+			c, _ := logContext(http.MethodGet, "", tt.user, "blockId", "block-1")
+			expectHTTPError(t, lt.h.GetBlock(c), http.StatusNotFound)
+		})
+	}
+}
+
+func TestCoachLosesAccessWhenUnlinked(t *testing.T) {
+	lt := newLogTest(t)
+	trainee, _ := lt.users.GetUser(context.Background(), traineeUser.UID)
+	trainee.CoachID = ""
+	if err := lt.users.UpdateUser(context.Background(), trainee); err != nil {
+		t.Fatal(err)
+	}
+
 	c, _ := logContext(http.MethodGet, "", coachAuth, "blockId", "block-1")
-	expectHTTPError(t, lt.h.GetBlock(c), http.StatusForbidden)
+	expectHTTPError(t, lt.h.GetBlock(c), http.StatusNotFound)
+}
+
+func TestCoachCannotUploadOrWriteNotes(t *testing.T) {
+	lt := newLogTest(t)
+	c, _ := logContext(http.MethodPut, `{"summary":"hi"}`, coachAuth, dayParams("1", "1")...)
+	expectHTTPError(t, lt.h.SaveSummary(c), http.StatusForbidden)
 }
 
 // ---- Videos ----

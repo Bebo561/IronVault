@@ -13,6 +13,7 @@ import (
 
 	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
+	"github.com/bebo561/ironvault/backend/internal/files"
 	"github.com/bebo561/ironvault/backend/internal/server"
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
@@ -36,9 +37,20 @@ func main() {
 	}
 	defer firestoreClient.Close()
 
+	// Used to delete video files when a coach deletes a workout block.
+	var fileDeleter files.Deleter = files.NoopDeleter{}
+	if cfg.FirebaseStorageBucket != "" {
+		fileDeleter, err = files.NewStorageDeleter(ctx, app, cfg.FirebaseStorageBucket)
+		if err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		log.Println("FIREBASE_STORAGE_BUCKET is not set: video files won't be deleted when a block is deleted")
+	}
+
 	userStore := store.NewFirestoreUserStore(firestoreClient)
 	workoutStore := store.NewFirestoreWorkoutStore(firestoreClient)
-	e := server.New(cfg, authClient, userStore, workoutStore)
+	e := server.New(cfg, authClient, userStore, workoutStore, fileDeleter)
 
 	go func() {
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {

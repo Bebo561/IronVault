@@ -10,18 +10,20 @@ import (
 
 // MemoryWorkoutStore keeps workout data in memory. It's only meant for tests.
 type MemoryWorkoutStore struct {
-	mu      sync.Mutex
-	blocks  []models.WorkoutBlock
-	videos  map[string]models.WorkoutVideo // by video ID
-	dayLogs map[string]models.DayLog       // by day log ID
-	nextID  int                            // used to make up IDs
+	mu       sync.Mutex
+	blocks   []models.WorkoutBlock
+	videos   map[string]models.WorkoutVideo // by video ID
+	dayLogs  map[string]models.DayLog       // by day log ID
+	comments map[string]models.Comment      // by comment ID
+	nextID   int                            // used to make up IDs
 }
 
 // NewMemoryWorkoutStore creates an empty in-memory store.
 func NewMemoryWorkoutStore() *MemoryWorkoutStore {
 	return &MemoryWorkoutStore{
-		videos:  make(map[string]models.WorkoutVideo),
-		dayLogs: make(map[string]models.DayLog),
+		videos:   make(map[string]models.WorkoutVideo),
+		dayLogs:  make(map[string]models.DayLog),
+		comments: make(map[string]models.Comment),
 	}
 }
 
@@ -68,6 +70,33 @@ func (s *MemoryWorkoutStore) CreateWorkoutBlock(_ context.Context, block *models
 		block.ID = s.makeID("block")
 	}
 	s.blocks = append(s.blocks, *block)
+	return nil
+}
+
+func (s *MemoryWorkoutStore) UpdateWorkoutBlock(_ context.Context, block *models.WorkoutBlock) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for i := range s.blocks {
+		if s.blocks[i].ID == block.ID {
+			s.blocks[i] = *block
+			return nil
+		}
+	}
+	return ErrWorkoutBlockNotFound
+}
+
+func (s *MemoryWorkoutStore) DeleteWorkoutBlock(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	kept := s.blocks[:0]
+	for _, block := range s.blocks {
+		if block.ID != id {
+			kept = append(kept, block)
+		}
+	}
+	s.blocks = kept
 	return nil
 }
 
@@ -149,5 +178,60 @@ func (s *MemoryWorkoutStore) SaveDayLog(_ context.Context, log *models.DayLog) e
 	defer s.mu.Unlock()
 
 	s.dayLogs[log.ID] = *log
+	return nil
+}
+
+func (s *MemoryWorkoutStore) DeleteDayLog(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.dayLogs, id)
+	return nil
+}
+
+// ---- Comments ----
+
+func (s *MemoryWorkoutStore) ListCommentsForBlock(_ context.Context, blockID string) ([]models.Comment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.Comment{}
+	for _, comment := range s.comments {
+		if comment.BlockID == blockID {
+			result = append(result, comment)
+		}
+	}
+
+	sortCommentsOldestFirst(result)
+	return result, nil
+}
+
+func (s *MemoryWorkoutStore) GetComment(_ context.Context, id string) (*models.Comment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	comment, ok := s.comments[id]
+	if !ok {
+		return nil, ErrCommentNotFound
+	}
+	return &comment, nil
+}
+
+func (s *MemoryWorkoutStore) CreateComment(_ context.Context, comment *models.Comment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if comment.ID == "" {
+		comment.ID = s.makeID("comment")
+	}
+	s.comments[comment.ID] = *comment
+	return nil
+}
+
+func (s *MemoryWorkoutStore) DeleteComment(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.comments, id)
 	return nil
 }

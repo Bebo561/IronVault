@@ -74,10 +74,24 @@ type WeekProgress struct {
 	IsCurrent  bool      `json:"isCurrent"`  // true if today is in this week
 }
 
+// UserSummary is the small piece of a user's profile that pages need to show
+// who someone is (for example the lifter's name in the coach's breadcrumbs).
+type UserSummary struct {
+	UID         string `json:"uid"`
+	DisplayName string `json:"displayName"`
+	PhotoURL    string `json:"photoUrl,omitempty"`
+}
+
+// SummaryOf returns the UserSummary for a user.
+func SummaryOf(u User) UserSummary {
+	return UserSummary{UID: u.UID, DisplayName: u.DisplayName, PhotoURL: u.PhotoURL}
+}
+
 // BlockDetail is everything the block page needs.
 type BlockDetail struct {
-	Block WorkoutBlock   `json:"block"`
-	Weeks []WeekProgress `json:"weeks"`
+	Block   WorkoutBlock   `json:"block"`
+	Trainee UserSummary    `json:"trainee"`
+	Weeks   []WeekProgress `json:"weeks"`
 }
 
 // DayProgress is one day tile on the week page.
@@ -90,6 +104,7 @@ type DayProgress struct {
 // WeekDetail is everything the week page needs.
 type WeekDetail struct {
 	Block     WorkoutBlock  `json:"block"`
+	Trainee   UserSummary   `json:"trainee"`
 	Week      int           `json:"week"`
 	StartDate time.Time     `json:"startDate"`
 	EndDate   time.Time     `json:"endDate"`
@@ -98,9 +113,11 @@ type WeekDetail struct {
 
 // DayDetail is everything the day page needs.
 type DayDetail struct {
-	Block   WorkoutBlock   `json:"block"`
-	Week    int            `json:"week"`
-	Day     int            `json:"day"`
-	Videos  []WorkoutVideo `json:"videos"`
-	Summary string         `json:"summary"`
+	Block    WorkoutBlock   `json:"block"`
+	Trainee  UserSummary    `json:"trainee"`
+	Week     int            `json:"week"`
+	Day      int            `json:"day"`
+	Videos   []WorkoutVideo `json:"videos"`
+	Summary  string         `json:"summary"`
+	Comments []Comment      `json:"comments"` // oldest first
 }
