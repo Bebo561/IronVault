@@ -12,7 +12,7 @@ frontend/                 React + TS app (Vite)
   src/lib/api.ts            fetch wrapper that sends the Firebase ID token
   src/contexts/             AuthProvider + useAuth hook
   src/contexts/profile.ts   ProfileContext + useProfile hook (the user's profile and role)
-  src/components/           ProtectedLayout, AppHeader, Avatar, WorkoutBlockTile, LifterTile,
+  src/components/           ProtectedLayout, AppHeader, Avatar, ProfileDetails, WorkoutBlockTile, LifterTile,
                             Breadcrumbs, VideoCard, UploadVideoForm, CommentThread,
                             BlockFormPanel, CoachOnly
   src/lib/photos.ts         uploads profile photos to Firebase Storage
@@ -22,7 +22,9 @@ frontend/                 React + TS app (Vite)
   src/lib/users.ts          calls the backend's /users endpoints
   src/lib/authErrors.ts     turns Firebase error codes into friendly messages
   src/pages/                LoginPage, SignupPage, ChooseRolePage, HomePage, TraineeHomePage,
-                            CoachHomePage, LifterPage, ProfilePage, BlockPage, WeekPage, DayPage
+                            CoachHomePage, LifterPage, ProfilePage, UserProfilePage,
+                            BlockPage, WeekPage, DayPage
+  src/lib/profileFields.ts  profile form helpers: units, formatting, kg ↔ lb conversion
   src/index.css             theme colors (dark grey + red) at the top
 backend/                  Go + Echo API
   cmd/server/               entrypoint
@@ -74,8 +76,23 @@ Every user is either a **coach** or a **trainee** (`role` on `models.User`).
 
 ## Profile page and photos
 
-The Profile button in the header opens `/profile`. Users can change their photo
-and display name, see their email and role, and sign out there.
+The Profile button in the header opens `/profile`. Everyone can change their
+photo, **screen name** and **bio**, see their email and role, and sign out.
+The rest of the form depends on the role:
+
+| Role    | Extra fields | Saved on `users/{uid}` as |
+| ------- | ------------ | ------------------------- |
+| Coach   | location, certifications | `location`, `certifications` |
+| Trainee | units (kg/lb), height, body weight, weight class; best squat, bench and deadlift | `units`, `height`, `bodyWeight`, `weightClass`, `bestSquat`, `bestBench`, `bestDeadlift` |
+
+Trainee numbers are saved in their own units (kg + cm, or lb + inches).
+Switching the kg/lb toggle converts the numbers already typed in. Empty
+fields are saved as `""` or `0` and hidden when the profile is shown.
+
+**Who can see a profile:** a coach and their lifters can see each other's
+(`GET /api/v1/users/:uid`). Trainees open their coach's profile from the coach
+card on the home page (`/users/:uid`); coaches see a lifter's bio, stats and best
+lifts in the **About** panel on the lifter's page. Anyone else gets a 404.
 
 Photos are uploaded straight from the browser to Firebase Storage at
 `profile-photos/{uid}` (`src/lib/photos.ts`). Only the photo's URL is saved in
@@ -210,7 +227,8 @@ cd backend && go test ./...
 | GET    | `/api/v1/health`               | no   | health check |
 | POST   | `/api/v1/users`                | yes  | create the caller's profile (body: `{"displayName": "Ada"}`) |
 | GET    | `/api/v1/users/me`             | yes  | get the caller's profile |
-| PUT    | `/api/v1/users/me`             | yes  | update name/photo (body: `{"displayName": "Ada", "photoUrl": "https://firebasestorage.googleapis.com/..."}`) |
+| PUT    | `/api/v1/users/me`             | yes  | update your whole profile (body: `{"displayName", "photoUrl", "bio", "location", "certifications", "units", "height", "bodyWeight", "weightClass", "bestSquat", "bestBench", "bestDeadlift"}`; the other role's fields are ignored) |
+| GET    | `/api/v1/users/:uid`           | yes  | another user's profile: only your coach or your own trainees (404 otherwise) |
 | PUT    | `/api/v1/users/me/role`        | yes  | choose a role once (body: `{"role": "coach"}` or `"trainee"`) |
 | GET    | `/api/v1/coach/trainees`       | coach | list the coach's trainees |
 | POST   | `/api/v1/coach/trainees`       | coach | add a trainee (body: `{"email": "t@example.com"}`) |

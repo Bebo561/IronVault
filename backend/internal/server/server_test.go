@@ -249,6 +249,9 @@ func TestCoachBlockFlow(t *testing.T) {
 		wantStatus                      int
 		wantBody                        string
 	}{
+		{"trainee fills in their profile", http.MethodPut, "/api/v1/users/me", "trainee-token", `{"displayName":"Tina","bio":"Powerlifter","units":"kg","bestSquat":180}`, http.StatusOK, `"bestSquat":180`},
+		{"coach reads the trainee's profile", http.MethodGet, "/api/v1/users/trainee-1", "coach-token", "", http.StatusOK, `"bio":"Powerlifter"`},
+		{"trainee reads the coach's profile", http.MethodGet, "/api/v1/users/coach-1", "trainee-token", "", http.StatusOK, `"displayName":"Coach Carter"`},
 		{"coach sees the trainee's blocks", http.MethodGet, "/api/v1/coach/trainees/trainee-1", "coach-token", "", http.StatusOK, `"title":"Strength"`},
 		{"coach opens the day", http.MethodGet, dayPage, "coach-token", "", http.StatusOK, `"title":"Squat"`},
 		{"coach comments on the video", http.MethodPost, dayPage + "/comments", "coach-token", `{"videoId":"` + video.ID + `","text":"Great depth"}`, http.StatusCreated, `"authorRole":"coach"`},

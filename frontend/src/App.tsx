@@ -9,6 +9,7 @@ import { LifterPage } from './pages/LifterPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SignupPage } from './pages/SignupPage'
+import { UserProfilePage } from './pages/UserProfilePage'
 import { WeekPage } from './pages/WeekPage'
 
 export default function App() {
@@ -23,6 +24,8 @@ export default function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/choose-role" element={<ChooseRolePage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        {/* Someone else's profile: your coach, or one of your lifters */}
+        <Route path="/users/:uid" element={<UserProfilePage />} />
 
         {/* The training log: block → week → day. The lifter and their coach
             both use these pages (the backend checks who can see what). */}

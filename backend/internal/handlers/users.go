@@ -13,8 +13,16 @@ import (
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
-// maxDisplayNameLength is the longest display name we allow.
-const maxDisplayNameLength = 50
+// Limits for profile fields.
+const (
+	maxDisplayNameLength    = 50
+	maxBioLength            = 500
+	maxLocationLength       = 100
+	maxCertificationsLength = 300
+	maxWeightClassLength    = 20
+	maxHeight               = 300  // cm (or inches)
+	maxWeight               = 1500 // kg (or lb), for body weight and lifts
+)
 
 // firebaseStoragePrefix is how every Firebase Storage download URL starts.
 // We only accept profile photos from there, so users can't point their
@@ -133,9 +141,9 @@ func (h *UserHandler) SetRole(c echo.Context) error {
 
 // UpdateMe handles PUT /api/v1/users/me.
 //
-// It lets users change their display name and profile photo. The photo
-// itself is uploaded by the frontend straight to Firebase Storage; here we
-// only save its URL.
+// It lets users change their profile: name, photo, bio, plus the coach or
+// trainee details. The photo itself is uploaded by the frontend straight to
+// Firebase Storage; here we only save its URL.
 func (h *UserHandler) UpdateMe(c echo.Context) error {
 	user, err := currentProfile(c, h.Store)
 	if err != nil {
@@ -154,11 +162,108 @@ func (h *UserHandler) UpdateMe(c echo.Context) error {
 	if req.PhotoURL != "" && !strings.HasPrefix(req.PhotoURL, firebaseStoragePrefix) {
 		return echo.NewHTTPError(http.StatusBadRequest, "photoUrl must be a Firebase Storage URL")
 	}
+	bio := strings.TrimSpace(req.Bio)
+	if tooLong(bio, maxBioLength) {
+		return echo.NewHTTPError(http.StatusBadRequest, "bio must be 500 characters or fewer")
+	}
 
 	user.DisplayName = displayName
 	user.PhotoURL = req.PhotoURL
+	user.Bio = bio
+
+	// Each role only keeps its own details. The other role's are cleared.
+	user.Location, user.Certifications = "", ""
+	user.ProfileStats = models.ProfileStats{}
+	switch user.Role {
+	case models.RoleCoach:
+		if err := setCoachDetails(user, req); err != nil {
+			return err
+		}
+	case models.RoleTrainee:
+		if err := setTraineeStats(user, req.ProfileStats); err != nil {
+			return err
+		}
+	}
+
 	if err := h.Store.UpdateUser(c.Request().Context(), user); err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, user)
+}
+
+// setCoachDetails checks and copies a coach's location and certifications.
+func setCoachDetails(user *models.User, req models.UpdateProfileRequest) error {
+	location := strings.TrimSpace(req.Location)
+	certifications := strings.TrimSpace(req.Certifications)
+	if tooLong(location, maxLocationLength) {
+		return echo.NewHTTPError(http.StatusBadRequest, "location must be 100 characters or fewer")
+	}
+	if tooLong(certifications, maxCertificationsLength) {
+		return echo.NewHTTPError(http.StatusBadRequest, "certifications must be 300 characters or fewer")
+	}
+	user.Location = location
+	user.Certifications = certifications
+	return nil
+}
+
+// setTraineeStats checks and copies a trainee's body stats and best lifts.
+func setTraineeStats(user *models.User, stats models.ProfileStats) error {
+	bad := func(msg string) error { return echo.NewHTTPError(http.StatusBadRequest, msg) }
+
+	if stats.Units != "" && stats.Units != models.UnitsKg && stats.Units != models.UnitsLb {
+		return bad(`units must be "kg" or "lb"`)
+	}
+	stats.WeightClass = strings.TrimSpace(stats.WeightClass)
+	if tooLong(stats.WeightClass, maxWeightClassLength) {
+		return bad("weight class must be 20 characters or fewer")
+	}
+	if stats.Height < 0 || stats.Height > maxHeight {
+		return bad("height must be between 0 and 300")
+	}
+
+	// Body weight and the three lifts share the same limits.
+	weights := []struct {
+		name  string
+		value float64
+	}{
+		{"body weight", stats.BodyWeight},
+		{"best squat", stats.BestSquat},
+		{"best bench", stats.BestBench},
+		{"best deadlift", stats.BestDeadlift},
+	}
+	for _, w := range weights {
+		if w.value < 0 || w.value > maxWeight {
+			return bad(w.name + " must be between 0 and 1500")
+		}
+	}
+
+	user.ProfileStats = stats
+	return nil
+}
+
+// GetUser handles GET /api/v1/users/:uid.
+//
+// Coaches and their trainees can see each other's profiles. Anyone else gets
+// 404, so nobody can find out who else uses the app.
+func (h *UserHandler) GetUser(c echo.Context) error {
+	me, err := currentProfile(c, h.Store)
+	if err != nil {
+		return err
+	}
+
+	other, err := h.Store.GetUser(c.Request().Context(), c.Param("uid"))
+	if errors.Is(err, store.ErrUserNotFound) {
+		return echo.NewHTTPError(http.StatusNotFound, "profile not found")
+	}
+	if err != nil {
+		return err
+	}
+
+	isMe := other.UID == me.UID
+	isMyTrainee := me.Role == models.RoleCoach && other.CoachID == me.UID
+	isMyCoach := me.Role == models.RoleTrainee && me.CoachID != "" && me.CoachID == other.UID
+	if !isMe && !isMyTrainee && !isMyCoach {
+		return echo.NewHTTPError(http.StatusNotFound, "profile not found")
+	}
+	return c.JSON(http.StatusOK, other)
 }

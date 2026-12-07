@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { WorkoutBlockTile } from '../components/WorkoutBlockTile'
@@ -44,13 +45,15 @@ export function TraineeHomePage() {
           {coachError && <p className="error">Could not load your coach: {coachError}</p>}
           {!coachError && coach === undefined && <p className="muted">Loading your coach…</p>}
           {coach && (
-            <div className="coach-panel">
+            <Link to={`/users/${coach.uid}`} className="coach-panel tile-link">
               <Avatar name={coach.displayName} photoUrl={coach.photoUrl} size="large" />
               <div>
                 <strong>{coach.displayName}</strong>
                 <span className="muted">{coach.email}</span>
+                {coach.location && <span className="muted">📍 {coach.location}</span>}
               </div>
-            </div>
+              <span className="view-profile">View profile ›</span>
+            </Link>
           )}
           {coach === null && (
             <p className="muted">

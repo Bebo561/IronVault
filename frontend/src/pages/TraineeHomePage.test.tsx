@@ -50,6 +50,13 @@ describe('TraineeHomePage', () => {
     )
   })
 
+  it("links the coach card to the coach's profile", async () => {
+    renderWithAuth(<TraineeHomePage />, { profile: me })
+    const card = await screen.findByRole('link', { name: /Coach Carter/ })
+    expect(card).toHaveAttribute('href', `/users/${coach.uid}`)
+    expect(card).toHaveTextContent('View profile')
+  })
+
   it('explains what to do when there is no coach yet', async () => {
     vi.mocked(getMyCoach).mockResolvedValue(null)
     renderWithAuth(<TraineeHomePage />, { profile: me })

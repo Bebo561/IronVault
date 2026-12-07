@@ -41,6 +41,7 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.GET("/users/me", userHandler.GetMe)
 	protected.PUT("/users/me", userHandler.UpdateMe)
 	protected.PUT("/users/me/role", userHandler.SetRole)
+	protected.GET("/users/:uid", userHandler.GetUser) // coaches and their trainees only
 
 	coachHandler := handlers.NewCoachHandler(users)
 	protected.GET("/coach/trainees", coachHandler.ListTrainees)
