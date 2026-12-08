@@ -15,28 +15,30 @@ frontend/                 React + TS app (Vite)
   src/components/           ProtectedLayout, AppHeader, Avatar, ProfileDetails, WorkoutBlockTile, LifterTile,
                             Breadcrumbs, VideoCard, UploadVideoForm, CommentThread,
                             BlockFormPanel, CoachOnly, ProgramSection, ExerciseCard,
-                            ExerciseFormPanel, CopyWeekPanel
+                            ExerciseFormPanel, CopyWeekPanel, ProgressCharts
   src/lib/photos.ts         uploads profile photos to Firebase Storage
   src/lib/workouts.ts       calls the backend's workout block / training log / comment endpoints
   src/lib/exercises.ts      the day-by-day program: plan, move, copy and log exercises
   src/lib/exerciseFormat.ts showing and checking exercises ("4 × 3 @ 140 kg · RPE 8")
+  src/lib/progress.ts       loads the progress page (best lifts, charts)
   src/lib/coach.ts          coach-only calls: a lifter's blocks, create/edit/delete blocks
   src/lib/videos.ts         uploads and deletes workout videos in Firebase Storage
   src/lib/users.ts          calls the backend's /users endpoints
   src/lib/authErrors.ts     turns Firebase error codes into friendly messages
   src/pages/                LoginPage, SignupPage, ChooseRolePage, HomePage, TraineeHomePage,
                             CoachHomePage, LifterPage, ProfilePage, UserProfilePage,
-                            BlockPage, WeekPage, DayPage
+                            BlockPage, WeekPage, DayPage, ProgressPage
   src/lib/profileFields.ts  profile form helpers: units, formatting, kg ↔ lb conversion
   src/index.css             theme colors (dark grey + red) at the top
 backend/                  Go + Echo API
   cmd/server/               entrypoint
   internal/config/          env-based config
   internal/auth/            Firebase Admin init + Echo auth middleware
-  internal/models/          data types (User, WorkoutBlock, WorkoutVideo, DayLog, Comment, Exercise)
+  internal/models/          data types (User, WorkoutBlock, WorkoutVideo, DayLog, Comment, Exercise, Progress)
   internal/store/           saving/loading users, workout blocks, videos, day logs, comments and exercises
                             (Firestore + in-memory for tests)
   internal/files/           deletes video files from Firebase Storage (when a block is deleted)
+  internal/progress/        progress maths: estimated 1RM, best lifts, volume, PRs (no database)
   internal/handlers/        HTTP handlers
   internal/server/          router / middleware wiring
 ```
@@ -195,6 +197,34 @@ The lifter's logged sets are stored on the exercise itself (`logged`), so the
 day page loads everything with one query. Deleting a block deletes its
 exercises too.
 
+## Progress and personal records
+
+The **progress page** shows how a lifter is doing over time. Lifters open it
+from their home page (`/progress`); coaches open it with **View progress** on
+a lifter's page (`/trainees/:id/progress`).
+
+- **Best lifts:** cards for squat, bench and deadlift with the heaviest
+  finished set (linked to its training day) and the best estimated 1RM.
+- **Estimated 1RM:** a line chart per exercise (pick it from the list). Each
+  point is the best set of one training day, worked out with the Epley
+  formula: weight × (1 + reps ÷ 30). Sets over 12 reps are left out.
+- **Weekly volume:** weight × reps of every finished set, Monday to Sunday.
+- **Planned vs done:** the last 12 weeks of the program.
+
+Only sets ticked **Done**, with weight and at least one rep, count. Weights
+are shown in the lifter's profile units (kg if they haven't chosen).
+
+**Automatic PRs:** when a lifter saves a squat, bench or deadlift set that is
+heavier than the best lift on their profile, the backend raises it and the
+day page shows a **🏆 New PR!** badge. Bests only go up. Only plain names
+count ("Squat", "Back squat", "Bench press", "Sumo deadlift"…), so a
+"Romanian deadlift" won't change your deadlift. The list is in
+`backend/internal/progress/progress.go`.
+
+The charts use [Recharts](https://recharts.org) (`components/ProgressCharts.tsx`).
+The maths lives in `backend/internal/progress`, which has no database code,
+so it's easy to test.
+
 ## Firebase setup
 
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
@@ -279,4 +309,5 @@ cd backend && go test ./...
 | PUT    | `/api/v1/trainee/workout-blocks/:blockId/weeks/:week/days/:day/summary` | trainee | save the "how it felt" note (body: `{"summary": "..."}`) |
 | PUT    | `/api/v1/trainee/videos/:videoId` | trainee | edit a video's title and note |
 | DELETE | `/api/v1/trainee/videos/:videoId` | trainee | delete a video's record and its comments |
-| PUT    | `/api/v1/trainee/exercises/:exerciseId/log` | trainee | save the sets you did (body: `{"unit": "kg", "sets": [{"set": 1, "weight": 140, "reps": 3, "rpe": 8, "done": true}]}`) |
+| PUT    | `/api/v1/trainee/exercises/:exerciseId/log` | trainee | save the sets you did (body: `{"unit": "kg", "sets": [{"set": 1, "weight": 140, "reps": 3, "rpe": 8, "done": true}]}`); returns `{"exercise", "newPRs"}` and raises your best lifts |
+| GET    | `/api/v1/users/:uid/progress` | the trainee or their coach | best lifts, estimated 1RM per exercise, weekly volume and planned vs done |

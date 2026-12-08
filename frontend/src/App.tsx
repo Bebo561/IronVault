@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage'
 import { LifterPage } from './pages/LifterPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { ProgressPage } from './pages/ProgressPage'
 import { SignupPage } from './pages/SignupPage'
 import { UserProfilePage } from './pages/UserProfilePage'
 import { WeekPage } from './pages/WeekPage'
@@ -26,6 +27,8 @@ export default function App() {
         <Route path="/profile" element={<ProfilePage />} />
         {/* Someone else's profile: your coach, or one of your lifters */}
         <Route path="/users/:uid" element={<UserProfilePage />} />
+        {/* The lifter's own progress charts and best lifts */}
+        <Route path="/progress" element={<ProgressPage />} />
 
         {/* The training log: block → week → day. The lifter and their coach
             both use these pages (the backend checks who can see what). */}
@@ -36,6 +39,7 @@ export default function App() {
         {/* A coach's view of one of their lifters */}
         <Route element={<CoachOnly />}>
           <Route path="/trainees/:traineeId" element={<LifterPage />} />
+          <Route path="/trainees/:traineeId/progress" element={<ProgressPage />} />
         </Route>
       </Route>
 

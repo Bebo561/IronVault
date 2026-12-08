@@ -255,6 +255,21 @@ func (s *MemoryWorkoutStore) ListExercisesForBlock(_ context.Context, blockID st
 	return result, nil
 }
 
+func (s *MemoryWorkoutStore) ListExercisesForTrainee(_ context.Context, traineeID string) ([]models.Exercise, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.Exercise{}
+	for _, exercise := range s.exercises {
+		if exercise.TraineeID == traineeID {
+			result = append(result, copyExercise(exercise))
+		}
+	}
+
+	sortExercises(result)
+	return result, nil
+}
+
 func (s *MemoryWorkoutStore) GetExercise(_ context.Context, id string) (*models.Exercise, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

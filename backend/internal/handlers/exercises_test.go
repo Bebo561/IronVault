@@ -298,7 +298,7 @@ func TestLogSets(t *testing.T) {
 	if err := et.h.LogSets(c); err != nil {
 		t.Fatal(err)
 	}
-	got := decode[models.Exercise](t, rec)
+	got := decode[models.LogSetsResponse](t, rec).Exercise
 	if got.LoggedUnit != "lb" || got.LoggedAt.IsZero() || len(got.Logged) != 2 ||
 		got.Logged[0].Set != 1 || got.Logged[1].RPE != 8.5 || !got.IsDone() {
 		t.Errorf("logged = %+v", got)
@@ -387,5 +387,52 @@ func TestWeekPageCountsExercises(t *testing.T) {
 	day2 := decode[models.WeekDetail](t, rec).Days[1]
 	if day2.ExercisesPlanned != 2 || day2.ExercisesDone != 1 {
 		t.Errorf("day 2 = %+v, want 2 planned and 1 done", day2)
+	}
+}
+
+func TestLogSetsRaisesBestLift(t *testing.T) {
+	et := newExerciseTest(t)
+
+	// Tina's profile is in lb, with a best squat of 300 lb.
+	tina, _ := et.users.GetUser(context.Background(), traineeUser.UID)
+	tina.Units, tina.BestSquat, tina.BestBench = models.UnitsLb, 300, 200
+	if err := et.users.UpdateUser(context.Background(), tina); err != nil {
+		t.Fatal(err)
+	}
+
+	squat := et.add(t, "1", "1", squatBody) // named " Squat "
+	logSets := func(id, body string) models.LogSetsResponse {
+		t.Helper()
+		c, rec := logContext(http.MethodPut, body, traineeAuth, "exerciseId", id)
+		if err := et.h.LogSets(c); err != nil {
+			t.Fatal(err)
+		}
+		return decode[models.LogSetsResponse](t, rec)
+	}
+
+	// 140 kg = 308.6 lb beats 300 lb. The un-ticked 150 kg set doesn't count.
+	got := logSets(squat.ID, `{"unit":"kg","sets":[{"set":1,"weight":140,"reps":3,"done":true},{"set":2,"weight":150,"reps":1,"done":false}]}`)
+	want := models.PersonalRecord{Lift: models.LiftSquat, Weight: 308.6, Previous: 300, Units: models.UnitsLb}
+	if len(got.NewPRs) != 1 || got.NewPRs[0] != want {
+		t.Errorf("newPRs = %+v, want [%+v]", got.NewPRs, want)
+	}
+	saved, _ := et.users.GetUser(context.Background(), traineeUser.UID)
+	if saved.BestSquat != 308.6 || saved.BestBench != 200 {
+		t.Errorf("bests = squat %v, bench %v", saved.BestSquat, saved.BestBench)
+	}
+
+	// Saving a lighter set doesn't lower the best.
+	got = logSets(squat.ID, `{"unit":"kg","sets":[{"set":1,"weight":100,"reps":3,"done":true}]}`)
+	if len(got.NewPRs) != 0 {
+		t.Errorf("newPRs = %+v, want none", got.NewPRs)
+	}
+	if saved, _ := et.users.GetUser(context.Background(), traineeUser.UID); saved.BestSquat != 308.6 {
+		t.Errorf("best squat = %v, want 308.6", saved.BestSquat)
+	}
+
+	// Variations like a Romanian deadlift never count.
+	rdl := et.add(t, "1", "2", `{"name":"Romanian deadlift","sets":1,"reps":5,"loadUnit":"kg"}`)
+	if got := logSets(rdl.ID, `{"unit":"kg","sets":[{"set":1,"weight":250,"reps":5,"done":true}]}`); len(got.NewPRs) != 0 {
+		t.Errorf("RDL newPRs = %+v, want none", got.NewPRs)
 	}
 }

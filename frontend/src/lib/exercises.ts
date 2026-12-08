@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import type { PersonalRecord } from './progress'
 import type { Units } from './users'
 
 /** How a coach writes an exercise's load: kilograms, pounds or % of 1-rep max. */
@@ -98,9 +99,19 @@ export function copyWeek(blockId: string, week: number, toWeeks: number[]): Prom
   })
 }
 
-/** Saves the sets the lifter did for an exercise (lifter only). */
-export function logSets(exerciseId: string, unit: Units, sets: SetLog[]): Promise<Exercise> {
-  return apiFetch<Exercise>(`${exercisePath(exerciseId, '/api/v1/trainee')}/log`, {
+/** What the backend sends back after the lifter saves their sets (Go: models.LogSetsResponse). */
+export interface LogSetsResult {
+  exercise: Exercise
+  /** New best lifts (squat, bench or deadlift) from these sets. Usually empty. */
+  newPRs: PersonalRecord[]
+}
+
+/**
+ * Saves the sets the lifter did for an exercise (lifter only). If a set beats
+ * their best squat, bench or deadlift, the backend raises it and says so in newPRs.
+ */
+export function logSets(exerciseId: string, unit: Units, sets: SetLog[]): Promise<LogSetsResult> {
+  return apiFetch<LogSetsResult>(`${exercisePath(exerciseId, '/api/v1/trainee')}/log`, {
     method: 'PUT',
     body: JSON.stringify({ unit, sets }),
   })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { BlockFormPanel } from '../components/BlockFormPanel'
@@ -68,6 +68,9 @@ export function LifterPage() {
                 <h2>{lifter.displayName}</h2>
                 <span className="muted">{lifter.email}</span>
               </div>
+              <Link to={`/trainees/${traineeId}/progress`} className="button-link">
+                View progress
+              </Link>
               <button type="button" className="danger small" onClick={() => void handleRemove()}>
                 Remove lifter
               </button>

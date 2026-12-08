@@ -90,5 +90,9 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.DELETE("/coach/exercises/:exerciseId", exercises.DeleteExercise)
 	protected.PUT("/trainee/exercises/:exerciseId/log", exercises.LogSets)
 
+	// Progress charts and best lifts: the lifter and their coach.
+	progressHandler := handlers.NewProgressHandler(users, workouts)
+	protected.GET("/users/:uid/progress", progressHandler.GetProgress)
+
 	return e
 }

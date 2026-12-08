@@ -57,6 +57,11 @@ describe('TraineeHomePage', () => {
     expect(card).toHaveTextContent('View profile')
   })
 
+  it('links to the progress page', async () => {
+    renderWithAuth(<TraineeHomePage />, { profile: me })
+    expect(await screen.findByRole('link', { name: /view progress/i })).toHaveAttribute('href', '/progress')
+  })
+
   it('explains what to do when there is no coach yet', async () => {
     vi.mocked(getMyCoach).mockResolvedValue(null)
     renderWithAuth(<TraineeHomePage />, { profile: me })

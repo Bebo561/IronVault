@@ -41,3 +41,8 @@ export function formatDateTime(iso: string): string {
 export function toDateInputValue(iso: string): string {
   return iso.slice(0, 10)
 }
+
+/** Formats "2027-01-04T00:00:00Z" as "Jan 4" (for chart labels). */
+export function formatShortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}

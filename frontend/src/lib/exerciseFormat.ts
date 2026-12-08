@@ -1,8 +1,16 @@
 import type { Exercise, ExerciseForm, LoadUnit, SetLog } from './exercises'
+import type { MainLift } from './progress'
 import type { Units } from './users'
 
 // Small helpers for showing and checking exercises. They don't talk to the
 // backend, so they're easy to test.
+
+/** Names to show for the big three lifts. */
+export const LIFT_NAMES: Record<MainLift, string> = {
+  squat: 'Squat',
+  bench: 'Bench',
+  deadlift: 'Deadlift',
+}
 
 /** Shows a number without extra zeros: 140 → "140", 142.5 → "142.5". */
 export function formatNumber(n: number): string {

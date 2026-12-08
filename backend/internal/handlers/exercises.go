@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"github.com/bebo561/ironvault/backend/internal/models"
+	"github.com/bebo561/ironvault/backend/internal/progress"
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
@@ -379,10 +380,12 @@ func (h *ExerciseHandler) CopyWeek(c echo.Context) error {
 // ---- Lifter: logging what they did ----
 
 // LogSets handles PUT /api/v1/trainee/exercises/:exerciseId/log.
-// It replaces the lifter's logged sets for the exercise.
+// It replaces the lifter's logged sets for the exercise. If a squat, bench
+// or deadlift set beats the best lift on their profile, the profile is
+// updated and the response lists the new personal records.
 func (h *ExerciseHandler) LogSets(c echo.Context) error {
 	// A trainee only gets past loadExercise for their own exercises.
-	_, ex, err := h.loadExercise(c, models.RoleTrainee)
+	access, ex, err := h.loadExercise(c, models.RoleTrainee)
 	if err != nil {
 		return err
 	}
@@ -418,8 +421,24 @@ func (h *ExerciseHandler) LogSets(c echo.Context) error {
 	ex.Logged = sets
 	ex.LoggedUnit = req.Unit
 	ex.LoggedAt = time.Now().UTC()
-	if err := h.Workouts.UpdateExercise(c.Request().Context(), ex); err != nil {
+	ctx := c.Request().Context()
+	if err := h.Workouts.UpdateExercise(ctx, ex); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, ex)
+
+	// New best lift? Raise it on the lifter's profile.
+	lifter := access.Viewer
+	newPRs := progress.NewPRs(*lifter, *ex)
+	for _, pr := range newPRs {
+		progress.SetBest(lifter, pr.Lift, pr.Weight)
+	}
+	if len(newPRs) > 0 {
+		if err := h.Users.UpdateUser(ctx, lifter); err != nil {
+			return err
+		}
+	} else {
+		newPRs = []models.PersonalRecord{} // send [] rather than null
+	}
+
+	return c.JSON(http.StatusOK, models.LogSetsResponse{Exercise: *ex, NewPRs: newPRs})
 }

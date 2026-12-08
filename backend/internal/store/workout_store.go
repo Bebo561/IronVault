@@ -71,6 +71,9 @@ type WorkoutStore interface {
 	// ListExercisesForBlock returns every exercise in a block, sorted by
 	// week, then day, then order.
 	ListExercisesForBlock(ctx context.Context, blockID string) ([]models.Exercise, error)
+	// ListExercisesForTrainee returns every exercise in all of a trainee's
+	// blocks (used for the progress page), sorted by week, day and order.
+	ListExercisesForTrainee(ctx context.Context, traineeID string) ([]models.Exercise, error)
 	// GetExercise returns one exercise, or ErrExerciseNotFound.
 	GetExercise(ctx context.Context, id string) (*models.Exercise, error)
 	// CreateExercise saves a new exercise. An ID is generated if exercise.ID is empty.
