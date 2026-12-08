@@ -64,6 +64,14 @@ export function TraineeHomePage() {
         </section>
 
         <section>
+          <h3>Your progress</h3>
+          <Link to="/progress" className="progress-link tile-link">
+            <span>📈 Best lifts, estimated 1RM, weekly volume and planned vs done</span>
+            <span className="view-profile">View progress ›</span>
+          </Link>
+        </section>
+
+        <section>
           <h3>Workout blocks</h3>
           {blocksError && <p className="error">Could not load your workout blocks: {blocksError}</p>}
           {!blocksError && blocks === null && <p className="muted">Loading workout blocks…</p>}

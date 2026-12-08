@@ -181,7 +181,7 @@ describe('ProgramSection for lifters', () => {
   it('logs the sets', async () => {
     const user = userEvent.setup()
     const saved = makeExercise({ logged: [{ set: 1, weight: 145, reps: 5, rpe: 8.5, done: true }], loggedUnit: 'kg' })
-    vi.mocked(logSets).mockResolvedValue(saved)
+    vi.mocked(logSets).mockResolvedValue({ exercise: saved, newPRs: [] })
     const onChange = renderSection(false)
 
     const squatItem = within(item('Squat'))
@@ -199,6 +199,22 @@ describe('ProgramSection for lifters', () => {
     ])
     expect(await squatItem.findByRole('status')).toHaveTextContent('Sets saved.')
     expect(onChange).toHaveBeenCalledWith([saved, bench])
+    expect(screen.queryByText(/new pr/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a New PR badge when a set beats the best lift', async () => {
+    const user = userEvent.setup()
+    vi.mocked(logSets).mockResolvedValue({
+      exercise: squat,
+      newPRs: [{ lift: 'squat', weight: 150, previous: 145, units: 'kg' }],
+    })
+    renderSection(false)
+
+    const squatItem = within(item('Squat'))
+    await user.click(squatItem.getByLabelText('Set 1 done'))
+    await user.click(squatItem.getByRole('button', { name: 'Save sets' }))
+
+    expect(await squatItem.findByText(/New PR! Squat 150 kg/)).toHaveTextContent('🏆 New PR! Squat 150 kg (was 145 kg)')
   })
 
   it('shows sets that were already logged', () => {

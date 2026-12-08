@@ -235,7 +235,18 @@ func (s *FirestoreWorkoutStore) DeleteComment(ctx context.Context, id string) er
 
 // ListExercisesForBlock finds every exercise whose "blockId" matches.
 func (s *FirestoreWorkoutStore) ListExercisesForBlock(ctx context.Context, blockID string) ([]models.Exercise, error) {
-	docs, err := s.client.Collection(exercisesCollection).Where("blockId", "==", blockID).Documents(ctx).GetAll()
+	return s.listExercises(ctx, "blockId", blockID)
+}
+
+// ListExercisesForTrainee finds every exercise whose "traineeId" matches.
+func (s *FirestoreWorkoutStore) ListExercisesForTrainee(ctx context.Context, traineeID string) ([]models.Exercise, error) {
+	return s.listExercises(ctx, "traineeId", traineeID)
+}
+
+// listExercises finds every exercise where field == value. (One condition
+// only, so Firestore doesn't need an extra index. We sort in Go.)
+func (s *FirestoreWorkoutStore) listExercises(ctx context.Context, field, value string) ([]models.Exercise, error) {
+	docs, err := s.client.Collection(exercisesCollection).Where(field, "==", value).Documents(ctx).GetAll()
 	if err != nil {
 		return nil, err
 	}

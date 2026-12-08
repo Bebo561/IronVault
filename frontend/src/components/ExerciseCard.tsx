@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { formatNumber, formatPrescription, isValidRpe, logUnitFor } from '../lib/exerciseFormat'
+import { formatNumber, formatPrescription, isValidRpe, LIFT_NAMES, logUnitFor } from '../lib/exerciseFormat'
 import { logSets, type Exercise, type SetLog } from '../lib/exercises'
+import type { PersonalRecord } from '../lib/progress'
 import type { Units } from '../lib/users'
 
 interface ExerciseCardProps {
@@ -69,6 +70,8 @@ export function ExerciseCard({ exercise, number, profileUnits, onSaved }: Exerci
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  // New best lifts from the last save, shown as a "New PR!" badge.
+  const [newPRs, setNewPRs] = useState<PersonalRecord[]>([])
 
   /** Changes one field of one row. */
   function updateRow(index: number, change: Partial<SetRow>) {
@@ -80,13 +83,15 @@ export function ExerciseCard({ exercise, number, profileUnits, onSaved }: Exerci
     e.preventDefault()
     setError('')
     setMessage('')
+    setNewPRs([])
     const sets = rowsToSets(rows)
     if (typeof sets === 'string') return setError(sets)
 
     setSaving(true)
     try {
-      const saved = await logSets(exercise.id, unit, sets)
-      onSaved(saved)
+      const result = await logSets(exercise.id, unit, sets)
+      onSaved(result.exercise)
+      setNewPRs(result.newPRs)
       setMessage('Sets saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save your sets')
@@ -164,6 +169,17 @@ export function ExerciseCard({ exercise, number, profileUnits, onSaved }: Exerci
           })}
         </div>
 
+        {newPRs.map((pr) => (
+          <p key={pr.lift} className="pr-badge">
+            🏆 New PR! {LIFT_NAMES[pr.lift]} {formatNumber(pr.weight)} {pr.units}
+            {pr.previous > 0 && (
+              <span className="muted">
+                {' '}
+                (was {formatNumber(pr.previous)} {pr.units})
+              </span>
+            )}
+          </p>
+        ))}
         {error && (
           <p role="alert" className="error">
             {error}
