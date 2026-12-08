@@ -3,10 +3,12 @@ import { useParams } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Breadcrumbs } from '../components/Breadcrumbs'
 import { CommentThread } from '../components/CommentThread'
+import { ProgramSection } from '../components/ProgramSection'
 import { UploadVideoForm } from '../components/UploadVideoForm'
 import { VideoCard } from '../components/VideoCard'
 import { useProfile } from '../contexts/profile'
 import { startCrumbs } from '../lib/breadcrumbs'
+import type { Exercise } from '../lib/exercises'
 import {
   addComment,
   deleteComment,
@@ -18,9 +20,9 @@ import {
 } from '../lib/workouts'
 
 /**
- * One training day: its videos, the "how it felt" note and the comments.
- * The lifter can upload videos and write the note. Their coach can watch,
- * read and reply.
+ * One training day: the program, its videos, the "how it felt" note and the
+ * comments. The coach plans the exercises; the lifter logs their sets,
+ * uploads videos and writes the note. Both can comment.
  */
 export function DayPage() {
   const { profile } = useProfile()
@@ -48,7 +50,10 @@ export function DayPage() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [blockId, week, day])
 
-  // Helpers to update the videos and comments on screen.
+  // Helpers to update the exercises, videos and comments on screen.
+  function setExercises(exercises: Exercise[]) {
+    setDetail((current) => (current ? { ...current, exercises } : current))
+  }
   function setVideos(change: (videos: WorkoutVideo[]) => WorkoutVideo[]) {
     setDetail((current) => (current ? { ...current, videos: change(current.videos) } : current))
   }
@@ -126,6 +131,16 @@ export function DayPage() {
                 </button>
               )}
             </div>
+
+            <ProgramSection
+              exercises={detail.exercises}
+              isCoach={isCoach}
+              blockId={blockId}
+              week={week}
+              day={day}
+              profileUnits={profile.units}
+              onChange={setExercises}
+            />
 
             {showUpload && (
               <UploadVideoForm

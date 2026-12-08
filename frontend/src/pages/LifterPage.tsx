@@ -4,6 +4,7 @@ import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { BlockFormPanel } from '../components/BlockFormPanel'
 import { Breadcrumbs } from '../components/Breadcrumbs'
+import { ProfileDetails } from '../components/ProfileDetails'
 import { WorkoutBlockTile } from '../components/WorkoutBlockTile'
 import { createBlock, getTraineeOverview, type BlockForm, type TraineeOverview } from '../lib/coach'
 import { removeTrainee } from '../lib/users'
@@ -76,6 +77,11 @@ export function LifterPage() {
                 {removeError}
               </p>
             )}
+
+            <section className="about-panel" aria-label={`About ${lifter.displayName}`}>
+              <h3>About</h3>
+              <ProfileDetails profile={lifter} />
+            </section>
 
             <div className="page-title-row spread">
               <h3>Workout blocks</h3>

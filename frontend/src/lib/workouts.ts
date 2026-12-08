@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import type { Exercise } from './exercises'
 
 export type WorkoutStatus = 'upcoming' | 'active' | 'completed'
 
@@ -63,6 +64,9 @@ export interface WeekProgress {
   endDate: string
   videoCount: number
   daysLogged: number
+  /** Planned vs done: exercises planned this week, and how many have a finished set. */
+  exercisesPlanned: number
+  exercisesDone: number
   isCurrent: boolean
 }
 
@@ -78,6 +82,8 @@ export interface DayProgress {
   day: number
   videoCount: number
   hasSummary: boolean
+  exercisesPlanned: number
+  exercisesDone: number
 }
 
 export interface WeekDetail {
@@ -94,6 +100,8 @@ export interface DayDetail {
   trainee: UserSummary
   week: number
   day: number
+  /** The day's program, in order. */
+  exercises: Exercise[]
   videos: WorkoutVideo[]
   /** The "how did the workout feel?" note ("" if not written yet). */
   summary: string
@@ -131,7 +139,7 @@ export function getWeekDetail(blockId: string, week: number): Promise<WeekDetail
   return apiFetch<WeekDetail>(blockPath(blockId, week))
 }
 
-/** The day page: the day's videos, its "how it felt" note and the comments. */
+/** The day page: the day's program, videos, its "how it felt" note and the comments. */
 export function getDayDetail(blockId: string, week: number, day: number): Promise<DayDetail> {
   return apiFetch<DayDetail>(blockPath(blockId, week, day))
 }

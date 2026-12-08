@@ -14,6 +14,44 @@ export interface UserProfile {
   /** Profile picture URL (Firebase Storage). Missing when there's no photo. */
   photoUrl?: string
   createdAt: string
+
+  // ---- Profile details. Missing means "not filled in". ----
+  bio?: string
+  /** Coaches only, e.g. "Austin, TX" or "Online". */
+  location?: string
+  /** Coaches only, e.g. "NSCA-CSCS, USAPL coach". */
+  certifications?: string
+  /** Trainees only: "kg" (with cm) or "lb" (with inches). Missing means kg. */
+  units?: Units
+  /** Trainees only: cm or inches, depending on units. */
+  height?: number
+  /** Trainees only, and the lifts below: kg or lb, depending on units. */
+  bodyWeight?: number
+  weightClass?: string
+  bestSquat?: number
+  bestBench?: number
+  bestDeadlift?: number
+}
+
+export type Units = 'kg' | 'lb'
+
+/**
+ * Everything a user can change on their own profile (Go: models.UpdateProfileRequest).
+ * Numbers use 0 for "not filled in". Build one from a profile with toEditable().
+ */
+export interface EditableProfile {
+  displayName: string
+  photoUrl: string
+  bio: string
+  location: string
+  certifications: string
+  units: Units
+  height: number
+  bodyWeight: number
+  weightClass: string
+  bestSquat: number
+  bestBench: number
+  bestDeadlift: number
 }
 
 /** Saves the signed-in user's profile in the backend (safe to call more than once). */
@@ -52,15 +90,20 @@ export function setMyRole(role: Role): Promise<UserProfile> {
   })
 }
 
-/** Changes the signed-in user's display name and/or photo. Send both fields. */
-export function updateMyProfile(changes: {
-  displayName: string
-  photoUrl: string
-}): Promise<UserProfile> {
+/**
+ * Saves the signed-in user's profile. Send every field (use toEditable() from
+ * lib/profileFields.ts to start from the current profile).
+ */
+export function updateMyProfile(changes: EditableProfile): Promise<UserProfile> {
   return apiFetch<UserProfile>('/api/v1/users/me', {
     method: 'PUT',
     body: JSON.stringify(changes),
   })
+}
+
+/** Loads another user's profile. Only works for your coach or your own trainees. */
+export function getUserProfile(uid: string): Promise<UserProfile> {
+  return apiFetch<UserProfile>(`/api/v1/users/${encodeURIComponent(uid)}`)
 }
 
 // ---- Coach only ----

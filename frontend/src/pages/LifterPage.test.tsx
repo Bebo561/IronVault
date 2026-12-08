@@ -12,7 +12,15 @@ vi.mock('../lib/coach', () => ({ getTraineeOverview: vi.fn(), createBlock: vi.fn
 vi.mock('../lib/users', () => ({ removeTrainee: vi.fn() }))
 
 const coach = makeProfile({ uid: 'coach-1', role: 'coach' })
-const zoe = makeProfile({ uid: 't-1', displayName: 'Zoe', email: 'zoe@x.com', role: 'trainee', coachId: 'coach-1' })
+const zoe = makeProfile({
+  uid: 't-1',
+  displayName: 'Zoe',
+  email: 'zoe@x.com',
+  role: 'trainee',
+  coachId: 'coach-1',
+  bio: 'Competing in March',
+  bestSquat: 120,
+})
 
 function renderPage() {
   return renderWithAuth(
@@ -56,6 +64,13 @@ describe('LifterPage', () => {
     expect(screen.getByRole('link', { name: /Strength Block/ })).toHaveAttribute('href', '/blocks/b1')
   })
 
+  it("shows the lifter's profile in the About panel", async () => {
+    renderPage()
+    const about = await screen.findByRole('region', { name: 'About Zoe' })
+    expect(about).toHaveTextContent('Competing in March')
+    expect(about).toHaveTextContent('120 kg')
+  })
+
   it('shows an empty state with no blocks', async () => {
     vi.mocked(getTraineeOverview).mockResolvedValue({ trainee: zoe, blocks: [] })
     renderPage()
@@ -81,7 +96,10 @@ describe('LifterPage', () => {
     expect(await screen.findByRole('link', { name: /Hypertrophy/ })).toHaveAttribute('href', '/blocks/b2')
     // The form closes and the newest block comes first.
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument()
-    const tileTitles = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+    const tileTitles = screen
+      .getAllByRole('heading', { level: 4 })
+      .filter((h) => h.closest('.workout-tile'))
+      .map((h) => h.textContent)
     expect(tileTitles).toEqual(['Hypertrophy', 'Strength Block'])
   })
 

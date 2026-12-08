@@ -12,24 +12,29 @@ frontend/                 React + TS app (Vite)
   src/lib/api.ts            fetch wrapper that sends the Firebase ID token
   src/contexts/             AuthProvider + useAuth hook
   src/contexts/profile.ts   ProfileContext + useProfile hook (the user's profile and role)
-  src/components/           ProtectedLayout, AppHeader, Avatar, WorkoutBlockTile, LifterTile,
+  src/components/           ProtectedLayout, AppHeader, Avatar, ProfileDetails, WorkoutBlockTile, LifterTile,
                             Breadcrumbs, VideoCard, UploadVideoForm, CommentThread,
-                            BlockFormPanel, CoachOnly
+                            BlockFormPanel, CoachOnly, ProgramSection, ExerciseCard,
+                            ExerciseFormPanel, CopyWeekPanel
   src/lib/photos.ts         uploads profile photos to Firebase Storage
   src/lib/workouts.ts       calls the backend's workout block / training log / comment endpoints
+  src/lib/exercises.ts      the day-by-day program: plan, move, copy and log exercises
+  src/lib/exerciseFormat.ts showing and checking exercises ("4 × 3 @ 140 kg · RPE 8")
   src/lib/coach.ts          coach-only calls: a lifter's blocks, create/edit/delete blocks
   src/lib/videos.ts         uploads and deletes workout videos in Firebase Storage
   src/lib/users.ts          calls the backend's /users endpoints
   src/lib/authErrors.ts     turns Firebase error codes into friendly messages
   src/pages/                LoginPage, SignupPage, ChooseRolePage, HomePage, TraineeHomePage,
-                            CoachHomePage, LifterPage, ProfilePage, BlockPage, WeekPage, DayPage
+                            CoachHomePage, LifterPage, ProfilePage, UserProfilePage,
+                            BlockPage, WeekPage, DayPage
+  src/lib/profileFields.ts  profile form helpers: units, formatting, kg ↔ lb conversion
   src/index.css             theme colors (dark grey + red) at the top
 backend/                  Go + Echo API
   cmd/server/               entrypoint
   internal/config/          env-based config
   internal/auth/            Firebase Admin init + Echo auth middleware
-  internal/models/          data types (User, WorkoutBlock, WorkoutVideo, DayLog, Comment)
-  internal/store/           saving/loading users, workout blocks, videos, day logs and comments
+  internal/models/          data types (User, WorkoutBlock, WorkoutVideo, DayLog, Comment, Exercise)
+  internal/store/           saving/loading users, workout blocks, videos, day logs, comments and exercises
                             (Firestore + in-memory for tests)
   internal/files/           deletes video files from Firebase Storage (when a block is deleted)
   internal/handlers/        HTTP handlers
@@ -74,8 +79,23 @@ Every user is either a **coach** or a **trainee** (`role` on `models.User`).
 
 ## Profile page and photos
 
-The Profile button in the header opens `/profile`. Users can change their photo
-and display name, see their email and role, and sign out there.
+The Profile button in the header opens `/profile`. Everyone can change their
+photo, **screen name** and **bio**, see their email and role, and sign out.
+The rest of the form depends on the role:
+
+| Role    | Extra fields | Saved on `users/{uid}` as |
+| ------- | ------------ | ------------------------- |
+| Coach   | location, certifications | `location`, `certifications` |
+| Trainee | units (kg/lb), height, body weight, weight class; best squat, bench and deadlift | `units`, `height`, `bodyWeight`, `weightClass`, `bestSquat`, `bestBench`, `bestDeadlift` |
+
+Trainee numbers are saved in their own units (kg + cm, or lb + inches).
+Switching the kg/lb toggle converts the numbers already typed in. Empty
+fields are saved as `""` or `0` and hidden when the profile is shown.
+
+**Who can see a profile:** a coach and their lifters can see each other's
+(`GET /api/v1/users/:uid`). Trainees open their coach's profile from the coach
+card on the home page (`/users/:uid`); coaches see a lifter's bio, stats and best
+lifts in the **About** panel on the lifter's page. Anyone else gets a 404.
 
 Photos are uploaded straight from the browser to Firebase Storage at
 `profile-photos/{uid}` (`src/lib/photos.ts`). Only the photo's URL is saved in
@@ -144,13 +164,36 @@ The backend only lets two people see or comment on a block: the lifter it
 belongs to, and the coach that lifter is linked to **right now**
 (`handlers/access.go`). Everyone else gets a 404.
 
-The data is kept in three Firestore collections:
+The data is kept in four Firestore collections:
 
 | Collection      | One document per | Main fields |
 | --------------- | ---------------- | ----------- |
 | `workoutVideos` | uploaded video   | `blockId`, `traineeId`, `week`, `day`, `title`, `note`, `videoUrl`, `storagePath` |
 | `dayLogs`       | training day     | `blockId`, `traineeId`, `week`, `day`, `summary` (ID: `{blockId}_w{week}_d{day}`) |
 | `comments`      | comment          | `blockId`, `traineeId`, `week`, `day`, `videoId` (`""` = on the day note), `authorId`, `authorName`, `authorRole`, `text` |
+| `exercises`     | planned exercise | `blockId`, `traineeId`, `week`, `day`, `order`, `name`, `sets`, `reps`, `load`, `loadUnit`, `targetRpe`, `notes`, `logged`, `loggedUnit`, `loggedAt` |
+
+### Day-by-day program
+
+At the top of every day page is the **Program**: the exercises for that day,
+written as a sets × reps line, like **Squat 4 × 3 @ 140 kg · RPE 8**.
+
+- **Coaches** add exercises (name, sets, reps, an optional load in kg, lb or
+  % of max, an optional target RPE, and notes), edit them, move them up or
+  down, and delete them. They also see what the lifter logged for each set.
+- **Lifters** get a row for each set, already filled in with the planned
+  weight and reps. They change what was different, add an RPE if they like,
+  tick **Done**, and press **Save sets**. Weights are saved in kg or lb:
+  the coach's unit if they wrote one, otherwise the lifter's profile setting.
+- On the **week page**, each day tile shows "3/5 exercises done" (an exercise
+  counts as done once at least one set is ticked). The block page shows the
+  same for each week.
+- **Copy this week to…** (coaches, on the week page) copies a week's program
+  into other weeks. It replaces what was planned there, so it asks first.
+
+The lifter's logged sets are stored on the exercise itself (`logged`), so the
+day page loads everything with one query. Deleting a block deletes its
+exercises too.
 
 ## Firebase setup
 
@@ -210,7 +253,8 @@ cd backend && go test ./...
 | GET    | `/api/v1/health`               | no   | health check |
 | POST   | `/api/v1/users`                | yes  | create the caller's profile (body: `{"displayName": "Ada"}`) |
 | GET    | `/api/v1/users/me`             | yes  | get the caller's profile |
-| PUT    | `/api/v1/users/me`             | yes  | update name/photo (body: `{"displayName": "Ada", "photoUrl": "https://firebasestorage.googleapis.com/..."}`) |
+| PUT    | `/api/v1/users/me`             | yes  | update your whole profile (body: `{"displayName", "photoUrl", "bio", "location", "certifications", "units", "height", "bodyWeight", "weightClass", "bestSquat", "bestBench", "bestDeadlift"}`; the other role's fields are ignored) |
+| GET    | `/api/v1/users/:uid`           | yes  | another user's profile: only your coach or your own trainees (404 otherwise) |
 | PUT    | `/api/v1/users/me/role`        | yes  | choose a role once (body: `{"role": "coach"}` or `"trainee"`) |
 | GET    | `/api/v1/coach/trainees`       | coach | list the coach's trainees |
 | POST   | `/api/v1/coach/trainees`       | coach | add a trainee (body: `{"email": "t@example.com"}`) |
@@ -218,10 +262,15 @@ cd backend && go test ./...
 | GET    | `/api/v1/coach/trainees/:uid`  | coach | one of the coach's trainees and their workout blocks |
 | POST   | `/api/v1/coach/trainees/:uid/workout-blocks` | coach | create a block (body: `{"title", "description", "startDate": "2027-01-04", "weeks", "daysPerWeek"}`) |
 | PUT    | `/api/v1/coach/workout-blocks/:blockId` | coach | edit a block (same body) |
-| DELETE | `/api/v1/coach/workout-blocks/:blockId` | coach | delete a block with its videos (and files), notes and comments |
+| DELETE | `/api/v1/coach/workout-blocks/:blockId` | coach | delete a block with its videos (and files), notes, comments and exercises |
+| POST   | `/api/v1/coach/workout-blocks/:blockId/weeks/:week/days/:day/exercises` | coach | add an exercise to the end of a day (body: `{"name", "sets", "reps", "load", "loadUnit": "kg"\|"lb"\|"%", "targetRpe", "notes"}`) |
+| PUT    | `/api/v1/coach/exercises/:exerciseId` | coach | edit an exercise (same body) |
+| PUT    | `/api/v1/coach/exercises/:exerciseId/move` | coach | move an exercise (body: `{"direction": "up"}` or `"down"`); returns the day's exercises |
+| DELETE | `/api/v1/coach/exercises/:exerciseId` | coach | delete an exercise |
+| POST   | `/api/v1/coach/workout-blocks/:blockId/weeks/:week/copy` | coach | copy a week's program into other weeks, replacing theirs (body: `{"toWeeks": [2, 3]}`) |
 | GET    | `/api/v1/workout-blocks/:blockId` | trainee or their coach | the block plus progress for each week |
 | GET    | `/api/v1/workout-blocks/:blockId/weeks/:week` | trainee or their coach | the week's dates plus progress for each day |
-| GET    | `/api/v1/workout-blocks/:blockId/weeks/:week/days/:day` | trainee or their coach | the day's videos, "how it felt" note and comments |
+| GET    | `/api/v1/workout-blocks/:blockId/weeks/:week/days/:day` | trainee or their coach | the day's program, videos, "how it felt" note and comments |
 | POST   | `/api/v1/workout-blocks/:blockId/weeks/:week/days/:day/comments` | trainee or their coach | add a comment (body: `{"videoId": "..." or "", "text": "..."}`) |
 | DELETE | `/api/v1/comments/:commentId` | the author | delete your own comment |
 | GET    | `/api/v1/trainee/coach`        | trainee | get the trainee's coach (404 if none yet) |
@@ -230,3 +279,4 @@ cd backend && go test ./...
 | PUT    | `/api/v1/trainee/workout-blocks/:blockId/weeks/:week/days/:day/summary` | trainee | save the "how it felt" note (body: `{"summary": "..."}`) |
 | PUT    | `/api/v1/trainee/videos/:videoId` | trainee | edit a video's title and note |
 | DELETE | `/api/v1/trainee/videos/:videoId` | trainee | delete a video's record and its comments |
+| PUT    | `/api/v1/trainee/exercises/:exerciseId/log` | trainee | save the sets you did (body: `{"unit": "kg", "sets": [{"set": 1, "weight": 140, "reps": 3, "rpe": 8, "done": true}]}`) |

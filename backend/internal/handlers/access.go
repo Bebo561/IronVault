@@ -26,6 +26,12 @@ type blockAccess struct {
 //
 // Everyone else gets 404, so nobody can find out about other people's blocks.
 func loadViewableBlock(c echo.Context, users store.UserStore, workouts store.WorkoutStore) (*blockAccess, error) {
+	return loadViewableBlockByID(c, users, workouts, c.Param("blockId"))
+}
+
+// loadViewableBlockByID is loadViewableBlock for when the block ID doesn't
+// come from the URL (for example, it comes from an exercise we loaded).
+func loadViewableBlockByID(c echo.Context, users store.UserStore, workouts store.WorkoutStore, blockID string) (*blockAccess, error) {
 	viewer, err := currentProfile(c, users)
 	if err != nil {
 		return nil, err
@@ -34,7 +40,7 @@ func loadViewableBlock(c echo.Context, users store.UserStore, workouts store.Wor
 	ctx := c.Request().Context()
 	notFound := echo.NewHTTPError(http.StatusNotFound, "workout block not found")
 
-	block, err := workouts.GetWorkoutBlock(ctx, c.Param("blockId"))
+	block, err := workouts.GetWorkoutBlock(ctx, blockID)
 	if errors.Is(err, store.ErrWorkoutBlockNotFound) {
 		return nil, notFound
 	}

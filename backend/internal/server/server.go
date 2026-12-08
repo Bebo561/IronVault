@@ -41,6 +41,7 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.GET("/users/me", userHandler.GetMe)
 	protected.PUT("/users/me", userHandler.UpdateMe)
 	protected.PUT("/users/me/role", userHandler.SetRole)
+	protected.GET("/users/:uid", userHandler.GetUser) // coaches and their trainees only
 
 	coachHandler := handlers.NewCoachHandler(users)
 	protected.GET("/coach/trainees", coachHandler.ListTrainees)
@@ -78,6 +79,16 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.POST("/coach/trainees/:uid/workout-blocks", coachBlocks.CreateBlock)
 	protected.PUT("/coach/workout-blocks/:blockId", coachBlocks.UpdateBlock)
 	protected.DELETE("/coach/workout-blocks/:blockId", coachBlocks.DeleteBlock)
+
+	// The day-by-day program: coaches plan exercises, lifters log their sets.
+	exercises := handlers.NewExerciseHandler(users, workouts)
+	coachBlock := "/coach/workout-blocks/:blockId"
+	protected.POST(coachBlock+"/weeks/:week/days/:day/exercises", exercises.CreateExercise)
+	protected.POST(coachBlock+"/weeks/:week/copy", exercises.CopyWeek)
+	protected.PUT("/coach/exercises/:exerciseId", exercises.UpdateExercise)
+	protected.PUT("/coach/exercises/:exerciseId/move", exercises.MoveExercise)
+	protected.DELETE("/coach/exercises/:exerciseId", exercises.DeleteExercise)
+	protected.PUT("/trainee/exercises/:exerciseId/log", exercises.LogSets)
 
 	return e
 }

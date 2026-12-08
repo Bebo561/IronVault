@@ -25,6 +25,37 @@ type User struct {
 	CoachID     string    `json:"coachId,omitempty" firestore:"coachId"`   // trainees only: UID of their coach ("" = no coach)
 	PhotoURL    string    `json:"photoUrl,omitempty" firestore:"photoUrl"` // profile picture in Firebase Storage ("" = none)
 	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`         // when the profile was created
+
+	// ---- Profile details (all optional: "" or 0 means "not filled in") ----
+
+	Bio string `json:"bio,omitempty" firestore:"bio"` // a short description, everyone
+
+	// Coaches only.
+	Location       string `json:"location,omitempty" firestore:"location"`             // e.g. "Austin, TX" or "Online"
+	Certifications string `json:"certifications,omitempty" firestore:"certifications"` // e.g. "NSCA-CSCS, USAPL coach"
+
+	// Trainees only. Numbers are in the trainee's own units, so nothing is
+	// ever converted on the server: kg and cm, or lb and inches.
+	ProfileStats
+}
+
+// The two choices for ProfileStats.Units.
+const (
+	UnitsKg = "kg" // kilograms and centimeters (the default)
+	UnitsLb = "lb" // pounds and inches
+)
+
+// ProfileStats are a trainee's body stats and best lifts.
+// Go "embeds" this struct in User, so its fields appear directly on User
+// (user.BestSquat) and in the JSON, as if they were written there.
+type ProfileStats struct {
+	Units        string  `json:"units,omitempty" firestore:"units"`               // UnitsKg or UnitsLb ("" = kg)
+	Height       float64 `json:"height,omitempty" firestore:"height"`             // cm or inches
+	BodyWeight   float64 `json:"bodyWeight,omitempty" firestore:"bodyWeight"`     // kg or lb
+	WeightClass  string  `json:"weightClass,omitempty" firestore:"weightClass"`   // e.g. "83 kg"
+	BestSquat    float64 `json:"bestSquat,omitempty" firestore:"bestSquat"`       // kg or lb
+	BestBench    float64 `json:"bestBench,omitempty" firestore:"bestBench"`       // kg or lb
+	BestDeadlift float64 `json:"bestDeadlift,omitempty" firestore:"bestDeadlift"` // kg or lb
 }
 
 // CreateUserRequest is the JSON body the frontend sends after signing up.
@@ -46,10 +77,15 @@ type AddTraineeRequest struct {
 }
 
 // UpdateProfileRequest is the JSON body for editing your own profile.
-// Send both fields every time; an empty photoUrl removes the photo.
+// Send every field every time: an empty photoUrl removes the photo, and an
+// empty bio clears the bio. Fields for the other role are ignored.
 type UpdateProfileRequest struct {
-	DisplayName string `json:"displayName"`
-	PhotoURL    string `json:"photoUrl"`
+	DisplayName    string `json:"displayName"`
+	PhotoURL       string `json:"photoUrl"`
+	Bio            string `json:"bio"`
+	Location       string `json:"location"`
+	Certifications string `json:"certifications"`
+	ProfileStats
 }
 
 // TraineeOverview is what a coach sees on a lifter's page:

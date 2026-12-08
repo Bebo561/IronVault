@@ -223,14 +223,136 @@ func TestUpdateMeValidation(t *testing.T) {
 		{"name too long", `{"displayName":"` + strings.Repeat("a", 51) + `"}`},
 		{"photo from another website", `{"displayName":"Ada","photoUrl":"https://evil.example.com/me.png"}`},
 		{"bad json", `{nope`},
+		{"bio too long", `{"displayName":"Ada","bio":"` + strings.Repeat("é", 501) + `"}`},
+		{"unknown units", `{"displayName":"Ada","units":"stone"}`},
+		{"weight class too long", `{"displayName":"Ada","weightClass":"` + strings.Repeat("a", 21) + `"}`},
+		{"negative height", `{"displayName":"Ada","height":-1}`},
+		{"height too big", `{"displayName":"Ada","height":301}`},
+		{"body weight too big", `{"displayName":"Ada","bodyWeight":1501}`},
+		{"negative squat", `{"displayName":"Ada","bestSquat":-5}`},
+		{"deadlift too big", `{"displayName":"Ada","bestDeadlift":2000}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := store.NewMemoryUserStore()
-			seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada"})
+			seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada", Role: models.RoleTrainee})
 			c, _ := newContext(http.MethodPut, tt.body, testUser)
 
 			expectHTTPError(t, NewUserHandler(s).UpdateMe(c), http.StatusBadRequest)
+		})
+	}
+}
+
+func TestUpdateMeCoachValidation(t *testing.T) {
+	tests := []struct{ name, body string }{
+		{"location too long", `{"displayName":"Coach","location":"` + strings.Repeat("a", 101) + `"}`},
+		{"certifications too long", `{"displayName":"Coach","certifications":"` + strings.Repeat("a", 301) + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store.NewMemoryUserStore()
+			seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Coach", Role: models.RoleCoach})
+			c, _ := newContext(http.MethodPut, tt.body, testUser)
+			expectHTTPError(t, NewUserHandler(s).UpdateMe(c), http.StatusBadRequest)
+		})
+	}
+}
+
+// fullProfileBody has every field filled in, for both roles.
+const fullProfileBody = `{
+	"displayName": "Ada", "photoUrl": "", "bio": "  Lifting since 2019  ",
+	"location": " Austin, TX ", "certifications": " NSCA-CSCS ",
+	"units": "lb", "height": 66, "bodyWeight": 181.5, "weightClass": " 181 lb ",
+	"bestSquat": 405, "bestBench": 275, "bestDeadlift": 500
+}`
+
+func TestUpdateMeTraineeDetails(t *testing.T) {
+	s := store.NewMemoryUserStore()
+	seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada", Role: models.RoleTrainee})
+
+	c, _ := newContext(http.MethodPut, fullProfileBody, testUser)
+	if err := NewUserHandler(s).UpdateMe(c); err != nil {
+		t.Fatal(err)
+	}
+
+	saved, _ := s.GetUser(c.Request().Context(), testUser.UID)
+	want := models.ProfileStats{Units: "lb", Height: 66, BodyWeight: 181.5, WeightClass: "181 lb", BestSquat: 405, BestBench: 275, BestDeadlift: 500}
+	if saved.ProfileStats != want {
+		t.Errorf("stats = %+v, want %+v", saved.ProfileStats, want)
+	}
+	if saved.Bio != "Lifting since 2019" {
+		t.Errorf("bio = %q", saved.Bio)
+	}
+	// Coach-only fields are not saved for a trainee.
+	if saved.Location != "" || saved.Certifications != "" {
+		t.Errorf("trainee got coach fields: %+v", saved)
+	}
+}
+
+func TestUpdateMeCoachDetails(t *testing.T) {
+	s := store.NewMemoryUserStore()
+	seedUser(t, s, models.User{UID: testUser.UID, Email: testUser.Email, DisplayName: "Ada", Role: models.RoleCoach})
+
+	c, rec := newContext(http.MethodPut, fullProfileBody, testUser)
+	if err := NewUserHandler(s).UpdateMe(c); err != nil {
+		t.Fatal(err)
+	}
+
+	saved, _ := s.GetUser(c.Request().Context(), testUser.UID)
+	if saved.Location != "Austin, TX" || saved.Certifications != "NSCA-CSCS" || saved.Bio != "Lifting since 2019" {
+		t.Errorf("saved %+v", saved)
+	}
+	// Trainee-only stats are not saved for a coach, and not sent back either.
+	if saved.ProfileStats != (models.ProfileStats{}) {
+		t.Errorf("coach got stats: %+v", saved.ProfileStats)
+	}
+	if strings.Contains(rec.Body.String(), "bestSquat") {
+		t.Errorf("response should leave out empty stats: %s", rec.Body)
+	}
+}
+
+func TestGetUserVisibility(t *testing.T) {
+	linkedTrainee := traineeUser
+	linkedTrainee.CoachID = coachUser.UID
+	linkedTrainee.Bio = "Hi coach"
+
+	tests := []struct {
+		name       string
+		caller     *auth.User
+		uid        string
+		wantStatus int
+	}{
+		{"yourself", traineeAuth, traineeUser.UID, http.StatusOK},
+		{"coach sees their trainee", coachAuth, traineeUser.UID, http.StatusOK},
+		{"trainee sees their coach", traineeAuth, coachUser.UID, http.StatusOK},
+		{"another coach", &auth.User{UID: otherCoach.UID}, traineeUser.UID, http.StatusNotFound},
+		{"trainee can't see another coach", traineeAuth, otherCoach.UID, http.StatusNotFound},
+		{"another trainee", &auth.User{UID: otherTrainee.UID}, traineeUser.UID, http.StatusNotFound},
+		{"unknown user", coachAuth, "nobody", http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store.NewMemoryUserStore()
+			seedUser(t, s, coachUser)
+			seedUser(t, s, otherCoach)
+			seedUser(t, s, linkedTrainee)
+			seedUser(t, s, otherTrainee)
+
+			c, rec := newContext(http.MethodGet, "", tt.caller)
+			c.SetParamNames("uid")
+			c.SetParamValues(tt.uid)
+			err := NewUserHandler(s).GetUser(c)
+
+			if tt.wantStatus != http.StatusOK {
+				expectHTTPError(t, err, tt.wantStatus)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decode[models.User](t, rec); got.UID != tt.uid {
+				t.Errorf("got %+v", got)
+			}
 		})
 	}
 }

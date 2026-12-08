@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { uploadProfilePhoto } from '../lib/photos'
 import { updateMyProfile } from '../lib/users'
+import { toEditable } from '../lib/profileFields'
 import { makeProfile, mockAuth, renderWithAuth } from '../test/renderWithAuth'
 import { ProfilePage } from './ProfilePage'
 
@@ -10,6 +11,9 @@ vi.mock('../lib/users', () => ({ updateMyProfile: vi.fn() }))
 vi.mock('../lib/photos', () => ({ uploadProfilePhoto: vi.fn() }))
 
 const me = makeProfile({ displayName: 'Tina', email: 'tina@x.com', role: 'trainee' })
+const coach = makeProfile({ displayName: 'Carter', role: 'coach', location: 'Austin', certifications: 'CSCS' })
+/** What the page sends when nothing else changed. */
+const unchanged = toEditable(me)
 const PHOTO_URL = 'https://firebasestorage.googleapis.com/v0/b/x/o/p?alt=media&v=1'
 
 function imageFile(sizeBytes: number, type = 'image/png'): File {
@@ -25,24 +29,82 @@ describe('ProfilePage', () => {
   it('shows the profile details', () => {
     renderWithAuth(<ProfilePage />, { profile: me, route: '/profile' })
 
-    expect(screen.getByLabelText('Display name')).toHaveValue('Tina')
+    expect(screen.getByLabelText('Screen name')).toHaveValue('Tina')
     expect(screen.getByText('tina@x.com')).toBeInTheDocument()
     expect(screen.getByText('Trainee', { selector: '.role-badge' })).toBeInTheDocument()
   })
 
-  it('saves a new display name', async () => {
-    const updated = { ...me, displayName: 'Tina Turner' }
+  it('saves a new screen name and bio', async () => {
+    const updated = { ...me, displayName: 'Tina Turner', bio: 'Powerlifter' }
     vi.mocked(updateMyProfile).mockResolvedValue(updated)
     const { setProfile } = renderWithAuth(<ProfilePage />, { profile: me, route: '/profile' })
 
-    const input = screen.getByLabelText('Display name')
+    const input = screen.getByLabelText('Screen name')
     await userEvent.clear(input)
     await userEvent.type(input, 'Tina Turner')
-    await userEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    await userEvent.type(screen.getByLabelText(/^Bio/), '  Powerlifter ')
+    expect(screen.getByText('14/500')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
 
-    expect(updateMyProfile).toHaveBeenCalledWith({ displayName: 'Tina Turner', photoUrl: '' })
+    expect(updateMyProfile).toHaveBeenCalledWith({ ...unchanged, displayName: 'Tina Turner', bio: 'Powerlifter' })
     expect(setProfile).toHaveBeenCalledWith(updated)
-    expect(await screen.findByRole('status')).toHaveTextContent('Name saved.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Profile saved.')
+  })
+
+  it("shows trainees body stats and best lifts, but not coach fields", () => {
+    renderWithAuth(<ProfilePage />, { profile: me, route: '/profile' })
+    expect(screen.getByRole('group', { name: 'Body stats' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Best lifts' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Location')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Certifications')).not.toBeInTheDocument()
+  })
+
+  it('saves body stats and best lifts', async () => {
+    vi.mocked(updateMyProfile).mockResolvedValue(me)
+    renderWithAuth(<ProfilePage />, { profile: me, route: '/profile' })
+
+    await userEvent.type(screen.getByLabelText('Height'), '170')
+    await userEvent.type(screen.getByLabelText('Body weight'), '63.5')
+    await userEvent.type(screen.getByLabelText('Weight class'), '63 kg')
+    await userEvent.type(screen.getByLabelText('Squat'), '120')
+    await userEvent.type(screen.getByLabelText('Deadlift'), '150')
+    await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+    expect(updateMyProfile).toHaveBeenCalledWith({
+      ...unchanged,
+      units: 'kg',
+      height: 170,
+      bodyWeight: 63.5,
+      weightClass: '63 kg',
+      bestSquat: 120,
+      bestBench: 0,
+      bestDeadlift: 150,
+    })
+  })
+
+  it('converts the numbers when switching from kg to lb', async () => {
+    renderWithAuth(<ProfilePage />, { profile: { ...me, height: 180, bestSquat: 140 }, route: '/profile' })
+    expect(screen.getByLabelText('Squat')).toHaveValue(140)
+
+    await userEvent.click(screen.getByRole('button', { name: 'lb' }))
+
+    expect(screen.getByRole('button', { name: 'lb' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Squat')).toHaveValue(308.6)
+    expect(screen.getByLabelText('Height')).toHaveValue(70.9)
+  })
+
+  it('shows coaches their location and certifications, but not stats', async () => {
+    vi.mocked(updateMyProfile).mockResolvedValue(coach)
+    renderWithAuth(<ProfilePage />, { profile: coach, route: '/profile' })
+
+    expect(screen.queryByRole('group', { name: 'Body stats' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Location')).toHaveValue('Austin')
+    await userEvent.clear(screen.getByLabelText('Certifications'))
+    await userEvent.type(screen.getByLabelText('Certifications'), 'NSCA-CSCS')
+    await userEvent.click(screen.getByRole('button', { name: 'Save profile' }))
+
+    expect(updateMyProfile).toHaveBeenCalledWith({ ...toEditable(coach), certifications: 'NSCA-CSCS' })
+    expect(screen.getByText('Coach', { selector: '.role-badge' })).toBeInTheDocument()
   })
 
   it('uploads a new photo and saves its URL', async () => {
@@ -54,7 +116,7 @@ describe('ProfilePage', () => {
     await userEvent.upload(screen.getByLabelText('Profile photo file'), file)
 
     expect(uploadProfilePhoto).toHaveBeenCalledWith('user-123', file)
-    expect(updateMyProfile).toHaveBeenCalledWith({ displayName: 'Tina', photoUrl: PHOTO_URL })
+    expect(updateMyProfile).toHaveBeenCalledWith({ ...unchanged, photoUrl: PHOTO_URL })
     expect(setProfile).toHaveBeenCalledWith({ ...me, photoUrl: PHOTO_URL })
   })
 
@@ -74,7 +136,7 @@ describe('ProfilePage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove photo' }))
 
-    expect(updateMyProfile).toHaveBeenCalledWith({ displayName: 'Tina', photoUrl: '' })
+    expect(updateMyProfile).toHaveBeenCalledWith(unchanged)
   })
 
   it('signs out', async () => {

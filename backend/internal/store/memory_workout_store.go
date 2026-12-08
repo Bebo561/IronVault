@@ -10,20 +10,22 @@ import (
 
 // MemoryWorkoutStore keeps workout data in memory. It's only meant for tests.
 type MemoryWorkoutStore struct {
-	mu       sync.Mutex
-	blocks   []models.WorkoutBlock
-	videos   map[string]models.WorkoutVideo // by video ID
-	dayLogs  map[string]models.DayLog       // by day log ID
-	comments map[string]models.Comment      // by comment ID
-	nextID   int                            // used to make up IDs
+	mu        sync.Mutex
+	blocks    []models.WorkoutBlock
+	videos    map[string]models.WorkoutVideo // by video ID
+	dayLogs   map[string]models.DayLog       // by day log ID
+	comments  map[string]models.Comment      // by comment ID
+	exercises map[string]models.Exercise     // by exercise ID
+	nextID    int                            // used to make up IDs
 }
 
 // NewMemoryWorkoutStore creates an empty in-memory store.
 func NewMemoryWorkoutStore() *MemoryWorkoutStore {
 	return &MemoryWorkoutStore{
-		videos:   make(map[string]models.WorkoutVideo),
-		dayLogs:  make(map[string]models.DayLog),
-		comments: make(map[string]models.Comment),
+		videos:    make(map[string]models.WorkoutVideo),
+		dayLogs:   make(map[string]models.DayLog),
+		comments:  make(map[string]models.Comment),
+		exercises: make(map[string]models.Exercise),
 	}
 }
 
@@ -234,4 +236,70 @@ func (s *MemoryWorkoutStore) DeleteComment(_ context.Context, id string) error {
 
 	delete(s.comments, id)
 	return nil
+}
+
+// ---- Exercises ----
+
+func (s *MemoryWorkoutStore) ListExercisesForBlock(_ context.Context, blockID string) ([]models.Exercise, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.Exercise{}
+	for _, exercise := range s.exercises {
+		if exercise.BlockID == blockID {
+			result = append(result, copyExercise(exercise))
+		}
+	}
+
+	sortExercises(result)
+	return result, nil
+}
+
+func (s *MemoryWorkoutStore) GetExercise(_ context.Context, id string) (*models.Exercise, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	exercise, ok := s.exercises[id]
+	if !ok {
+		return nil, ErrExerciseNotFound
+	}
+	exercise = copyExercise(exercise)
+	return &exercise, nil
+}
+
+func (s *MemoryWorkoutStore) CreateExercise(_ context.Context, exercise *models.Exercise) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if exercise.ID == "" {
+		exercise.ID = s.makeID("exercise")
+	}
+	s.exercises[exercise.ID] = copyExercise(*exercise)
+	return nil
+}
+
+func (s *MemoryWorkoutStore) UpdateExercise(_ context.Context, exercise *models.Exercise) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.exercises[exercise.ID]; !ok {
+		return ErrExerciseNotFound
+	}
+	s.exercises[exercise.ID] = copyExercise(*exercise)
+	return nil
+}
+
+func (s *MemoryWorkoutStore) DeleteExercise(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.exercises, id)
+	return nil
+}
+
+// copyExercise makes a copy with its own Logged slice, so changing a copy
+// never changes what's saved (like a real database would behave).
+func copyExercise(e models.Exercise) models.Exercise {
+	e.Logged = append([]models.SetLog(nil), e.Logged...)
+	return e
 }

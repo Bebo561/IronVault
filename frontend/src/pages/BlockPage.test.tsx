@@ -26,7 +26,7 @@ function renderPage(profile = makeProfile({ role: 'trainee' })) {
 const oneWeek = {
   block: { ...testBlock, weeks: 1 },
   trainee: testTrainee,
-  weeks: [{ week: 1, startDate: '2027-01-04T00:00:00Z', endDate: '2027-01-10T00:00:00Z', videoCount: 0, daysLogged: 0, isCurrent: false }],
+  weeks: [{ week: 1, startDate: '2027-01-04T00:00:00Z', endDate: '2027-01-10T00:00:00Z', videoCount: 0, daysLogged: 0, exercisesPlanned: 0, exercisesDone: 0, isCurrent: false }],
 }
 
 describe('BlockPage', () => {
@@ -35,9 +35,9 @@ describe('BlockPage', () => {
       block: testBlock,
       trainee: testTrainee,
       weeks: [
-        { week: 1, startDate: '2027-01-04T00:00:00Z', endDate: '2027-01-10T00:00:00Z', videoCount: 5, daysLogged: 4, isCurrent: false },
-        { week: 2, startDate: '2027-01-11T00:00:00Z', endDate: '2027-01-17T00:00:00Z', videoCount: 1, daysLogged: 1, isCurrent: true },
-        { week: 3, startDate: '2027-01-18T00:00:00Z', endDate: '2027-01-24T00:00:00Z', videoCount: 0, daysLogged: 0, isCurrent: false },
+        { week: 1, startDate: '2027-01-04T00:00:00Z', endDate: '2027-01-10T00:00:00Z', videoCount: 5, daysLogged: 4, exercisesPlanned: 8, exercisesDone: 6, isCurrent: false },
+        { week: 2, startDate: '2027-01-11T00:00:00Z', endDate: '2027-01-17T00:00:00Z', videoCount: 1, daysLogged: 1, exercisesPlanned: 8, exercisesDone: 2, isCurrent: true },
+        { week: 3, startDate: '2027-01-18T00:00:00Z', endDate: '2027-01-24T00:00:00Z', videoCount: 0, daysLogged: 0, exercisesPlanned: 0, exercisesDone: 0, isCurrent: false },
       ],
     })
     renderPage()
