@@ -12,7 +12,7 @@ import {
   saveDaySummary,
   updateVideo,
 } from '../lib/workouts'
-import { makeComment, makeVideo, testBlock, testTrainee } from '../test/trainingFixtures'
+import { makeComment, makeExercise, makeVideo, testBlock, testTrainee } from '../test/trainingFixtures'
 import { makeProfile, renderWithAuth } from '../test/renderWithAuth'
 import { DayPage } from './DayPage'
 
@@ -24,6 +24,13 @@ vi.mock('../lib/workouts', () => ({
   saveDaySummary: vi.fn(),
   addComment: vi.fn(),
   deleteComment: vi.fn(),
+}))
+vi.mock('../lib/exercises', () => ({
+  createExercise: vi.fn(),
+  updateExercise: vi.fn(),
+  deleteExercise: vi.fn(),
+  moveExercise: vi.fn(),
+  logSets: vi.fn(),
 }))
 vi.mock('../lib/videos', () => ({
   uploadWorkoutVideo: vi.fn(),
@@ -64,6 +71,7 @@ describe('DayPage', () => {
       trainee: testTrainee,
       week: 2,
       day: 3,
+      exercises: [],
       videos: [squat],
       summary: 'Felt strong',
       comments: [],
@@ -88,7 +96,7 @@ describe('DayPage', () => {
   })
 
   it('shows an empty state with no videos', async () => {
-    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, videos: [], summary: '', comments: [] })
+    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, exercises: [], videos: [], summary: '', comments: [] })
     renderPage()
     expect(await screen.findByText(/no videos yet/i)).toBeInTheDocument()
   })
@@ -224,6 +232,7 @@ describe('DayPage', () => {
       trainee: testTrainee,
       week: 2,
       day: 3,
+      exercises: [],
       videos: [squat],
       summary: 'Felt strong',
       comments: [
@@ -272,6 +281,7 @@ describe('DayPage', () => {
       trainee: testTrainee,
       week: 2,
       day: 3,
+      exercises: [],
       videos: [],
       summary: '',
       comments: [makeComment({ id: 'c5', videoId: '', authorId: 'user-123', authorName: 'Ada', authorRole: 'trainee', text: 'Oops' })],
@@ -313,9 +323,27 @@ describe('DayPage', () => {
   })
 
   it('shows the coach an empty state without the upload hint', async () => {
-    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, videos: [], summary: '', comments: [] })
+    vi.mocked(getDayDetail).mockResolvedValue({ block: testBlock, trainee: testTrainee, week: 2, day: 3, exercises: [], videos: [], summary: '', comments: [] })
     renderPage(coach)
     expect(await screen.findByText('No videos uploaded yet.')).toBeInTheDocument()
     expect(screen.getByText('No note yet.')).toBeInTheDocument()
+  })
+
+  it('shows the day’s program above the videos', async () => {
+    vi.mocked(getDayDetail).mockResolvedValue({
+      block: testBlock,
+      trainee: testTrainee,
+      week: 2,
+      day: 3,
+      exercises: [makeExercise({ name: 'Back squat' })],
+      videos: [],
+      summary: '',
+      comments: [],
+    })
+    renderPage()
+
+    const program = await screen.findByRole('region', { name: 'Program' })
+    expect(within(program).getByRole('heading', { name: 'Back squat' })).toBeInTheDocument()
+    expect(within(program).getByText('3 × 5 @ 140 kg · RPE 8')).toBeInTheDocument()
   })
 })

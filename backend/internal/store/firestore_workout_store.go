@@ -16,6 +16,7 @@ const (
 	workoutVideosCollection = "workoutVideos"
 	dayLogsCollection       = "dayLogs"
 	commentsCollection      = "comments"
+	exercisesCollection     = "exercises"
 )
 
 // FirestoreWorkoutStore saves workout blocks, videos and day logs in Cloud Firestore.
@@ -227,6 +228,64 @@ func (s *FirestoreWorkoutStore) CreateComment(ctx context.Context, comment *mode
 // DeleteComment removes the document comments/{id}.
 func (s *FirestoreWorkoutStore) DeleteComment(ctx context.Context, id string) error {
 	_, err := s.client.Collection(commentsCollection).Doc(id).Delete(ctx)
+	return err
+}
+
+// ---- Exercises ----
+
+// ListExercisesForBlock finds every exercise whose "blockId" matches.
+func (s *FirestoreWorkoutStore) ListExercisesForBlock(ctx context.Context, blockID string) ([]models.Exercise, error) {
+	docs, err := s.client.Collection(exercisesCollection).Where("blockId", "==", blockID).Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+
+	exercises := make([]models.Exercise, 0, len(docs))
+	for _, doc := range docs {
+		var exercise models.Exercise
+		if err := doc.DataTo(&exercise); err != nil {
+			return nil, err
+		}
+		exercises = append(exercises, exercise)
+	}
+
+	sortExercises(exercises)
+	return exercises, nil
+}
+
+// GetExercise loads the document exercises/{id}.
+func (s *FirestoreWorkoutStore) GetExercise(ctx context.Context, id string) (*models.Exercise, error) {
+	doc, err := s.client.Collection(exercisesCollection).Doc(id).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return nil, ErrExerciseNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var exercise models.Exercise
+	if err := doc.DataTo(&exercise); err != nil {
+		return nil, err
+	}
+	return &exercise, nil
+}
+
+// CreateExercise adds a new document to the exercises collection.
+func (s *FirestoreWorkoutStore) CreateExercise(ctx context.Context, exercise *models.Exercise) error {
+	doc := newDoc(s.client.Collection(exercisesCollection), &exercise.ID)
+	_, err := doc.Create(ctx, exercise)
+	return err
+}
+
+// UpdateExercise overwrites the document exercises/{id}.
+func (s *FirestoreWorkoutStore) UpdateExercise(ctx context.Context, exercise *models.Exercise) error {
+	_, err := s.client.Collection(exercisesCollection).Doc(exercise.ID).Set(ctx, exercise)
+	return err
+}
+
+// DeleteExercise removes the document exercises/{id}.
+func (s *FirestoreWorkoutStore) DeleteExercise(ctx context.Context, id string) error {
+	_, err := s.client.Collection(exercisesCollection).Doc(id).Delete(ctx)
 	return err
 }
 

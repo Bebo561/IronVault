@@ -131,6 +131,10 @@ func TestDeleteBlockDeletesEverything(t *testing.T) {
 	v := ct.addVideo(t, 1, 1, "Squat")
 	ct.addSummary(t, 1, 1, "Good")
 	ct.comment(t, coachAuth, "1", "1", `{"videoId":"`+v.ID+`","text":"Nice"}`)
+	ex := models.Exercise{BlockID: "block-1", TraineeID: traineeUser.UID, Week: 1, Day: 1, Name: "Squat", Sets: 3, Reps: 5}
+	if err := ct.workouts.CreateExercise(context.Background(), &ex); err != nil {
+		t.Fatal(err)
+	}
 
 	c, rec := logContext(http.MethodDelete, "", coachAuth, "blockId", "block-1")
 	if err := ct.cb.DeleteBlock(c); err != nil {
@@ -147,8 +151,9 @@ func TestDeleteBlockDeletesEverything(t *testing.T) {
 	videos, _ := ct.workouts.ListVideosForBlock(ctx, "block-1")
 	logs, _ := ct.workouts.ListDayLogsForBlock(ctx, "block-1")
 	comments, _ := ct.workouts.ListCommentsForBlock(ctx, "block-1")
-	if len(videos)+len(logs)+len(comments) != 0 {
-		t.Errorf("left behind: %d videos, %d logs, %d comments", len(videos), len(logs), len(comments))
+	exercises, _ := ct.workouts.ListExercisesForBlock(ctx, "block-1")
+	if len(videos)+len(logs)+len(comments)+len(exercises) != 0 {
+		t.Errorf("left behind: %d videos, %d logs, %d comments, %d exercises", len(videos), len(logs), len(comments), len(exercises))
 	}
 	if paths := ct.files.Paths(); len(paths) != 1 || paths[0] != testVideoPath {
 		t.Errorf("deleted files = %v, want [%s]", paths, testVideoPath)

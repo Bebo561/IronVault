@@ -71,7 +71,11 @@ type WeekProgress struct {
 	EndDate    time.Time `json:"endDate"`    // the last day of the week
 	VideoCount int       `json:"videoCount"` // videos uploaded this week
 	DaysLogged int       `json:"daysLogged"` // days with a "how it felt" note
-	IsCurrent  bool      `json:"isCurrent"`  // true if today is in this week
+	// Planned vs done: exercises the coach planned this week, and how many
+	// of them the lifter has logged at least one finished set for.
+	ExercisesPlanned int  `json:"exercisesPlanned"`
+	ExercisesDone    int  `json:"exercisesDone"`
+	IsCurrent        bool `json:"isCurrent"` // true if today is in this week
 }
 
 // UserSummary is the small piece of a user's profile that pages need to show
@@ -99,6 +103,9 @@ type DayProgress struct {
 	Day        int  `json:"day"`
 	VideoCount int  `json:"videoCount"`
 	HasSummary bool `json:"hasSummary"`
+
+	ExercisesPlanned int `json:"exercisesPlanned"`
+	ExercisesDone    int `json:"exercisesDone"`
 }
 
 // WeekDetail is everything the week page needs.
@@ -113,11 +120,12 @@ type WeekDetail struct {
 
 // DayDetail is everything the day page needs.
 type DayDetail struct {
-	Block    WorkoutBlock   `json:"block"`
-	Trainee  UserSummary    `json:"trainee"`
-	Week     int            `json:"week"`
-	Day      int            `json:"day"`
-	Videos   []WorkoutVideo `json:"videos"`
-	Summary  string         `json:"summary"`
-	Comments []Comment      `json:"comments"` // oldest first
+	Block     WorkoutBlock   `json:"block"`
+	Trainee   UserSummary    `json:"trainee"`
+	Week      int            `json:"week"`
+	Day       int            `json:"day"`
+	Exercises []Exercise     `json:"exercises"` // the day's program, in order
+	Videos    []WorkoutVideo `json:"videos"`
+	Summary   string         `json:"summary"`
+	Comments  []Comment      `json:"comments"` // oldest first
 }

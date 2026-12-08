@@ -80,5 +80,15 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.PUT("/coach/workout-blocks/:blockId", coachBlocks.UpdateBlock)
 	protected.DELETE("/coach/workout-blocks/:blockId", coachBlocks.DeleteBlock)
 
+	// The day-by-day program: coaches plan exercises, lifters log their sets.
+	exercises := handlers.NewExerciseHandler(users, workouts)
+	coachBlock := "/coach/workout-blocks/:blockId"
+	protected.POST(coachBlock+"/weeks/:week/days/:day/exercises", exercises.CreateExercise)
+	protected.POST(coachBlock+"/weeks/:week/copy", exercises.CopyWeek)
+	protected.PUT("/coach/exercises/:exerciseId", exercises.UpdateExercise)
+	protected.PUT("/coach/exercises/:exerciseId/move", exercises.MoveExercise)
+	protected.DELETE("/coach/exercises/:exerciseId", exercises.DeleteExercise)
+	protected.PUT("/trainee/exercises/:exerciseId/log", exercises.LogSets)
+
 	return e
 }

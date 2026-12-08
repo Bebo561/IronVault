@@ -163,6 +163,19 @@ func (h *TrainingLogHandler) GetBlock(c echo.Context) error {
 			weeks[l.Week-1].DaysLogged++
 		}
 	}
+	exercises, err := h.Workouts.ListExercisesForBlock(ctx, block.ID)
+	if err != nil {
+		return err
+	}
+	for _, ex := range exercises {
+		if !block.HasWeekDay(ex.Week, ex.Day) {
+			continue // hidden after the coach shortened the block
+		}
+		weeks[ex.Week-1].ExercisesPlanned++
+		if ex.IsDone() {
+			weeks[ex.Week-1].ExercisesDone++
+		}
+	}
 
 	return c.JSON(http.StatusOK, models.BlockDetail{
 		Block:   *block,
@@ -208,6 +221,18 @@ func (h *TrainingLogHandler) GetWeek(c echo.Context) error {
 			days[l.Day-1].HasSummary = true
 		}
 	}
+	exercises, err := h.Workouts.ListExercisesForBlock(ctx, block.ID)
+	if err != nil {
+		return err
+	}
+	for _, ex := range exercises {
+		if ex.Week == week && block.HasWeekDay(week, ex.Day) {
+			days[ex.Day-1].ExercisesPlanned++
+			if ex.IsDone() {
+				days[ex.Day-1].ExercisesDone++
+			}
+		}
+	}
 
 	start := block.WeekStart(week)
 	return c.JSON(http.StatusOK, models.WeekDetail{
@@ -221,7 +246,7 @@ func (h *TrainingLogHandler) GetWeek(c echo.Context) error {
 }
 
 // GetDay handles GET /api/v1/workout-blocks/:blockId/weeks/:week/days/:day.
-// It returns the day's videos, its "how did it feel" note and the comments.
+// It returns the day's program, videos, "how did it feel" note and comments.
 func (h *TrainingLogHandler) GetDay(c echo.Context) error {
 	access, err := loadViewableBlock(c, h.Users, h.Workouts)
 	if err != nil {
@@ -271,14 +296,21 @@ func (h *TrainingLogHandler) GetDay(c echo.Context) error {
 		}
 	}
 
+	// The day's program, in order.
+	allExercises, err := h.Workouts.ListExercisesForBlock(ctx, block.ID)
+	if err != nil {
+		return err
+	}
+
 	return c.JSON(http.StatusOK, models.DayDetail{
-		Block:    *block,
-		Trainee:  models.SummaryOf(*access.Trainee),
-		Week:     week,
-		Day:      day,
-		Videos:   videos,
-		Summary:  summary,
-		Comments: comments,
+		Block:     *block,
+		Trainee:   models.SummaryOf(*access.Trainee),
+		Week:      week,
+		Day:       day,
+		Exercises: filterDay(allExercises, week, day),
+		Videos:    videos,
+		Summary:   summary,
+		Comments:  comments,
 	})
 }
 

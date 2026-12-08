@@ -186,7 +186,7 @@ func TestTrainingLogFlow(t *testing.T) {
 	}{
 		{"save note", http.MethodPut, day + "/summary", `{"summary":"Felt strong"}`, http.StatusOK, "Felt strong"},
 		{"day page", http.MethodGet, dayPage, "", http.StatusOK, `"summary":"Felt strong"`},
-		{"week page", http.MethodGet, "/api/v1/workout-blocks/b1/weeks/1", "", http.StatusOK, `{"day":2,"videoCount":1,"hasSummary":true}`},
+		{"week page", http.MethodGet, "/api/v1/workout-blocks/b1/weeks/1", "", http.StatusOK, `{"day":2,"videoCount":1,"hasSummary":true,`},
 		{"block page", http.MethodGet, "/api/v1/workout-blocks/b1", "", http.StatusOK, `"videoCount":1,"daysLogged":1`},
 		{"edit video", http.MethodPut, "/api/v1/trainee/videos/" + created.ID, `{"title":"Bench 5x5","note":""}`, http.StatusOK, "Bench 5x5"},
 		{"delete video", http.MethodDelete, "/api/v1/trainee/videos/" + created.ID, "", http.StatusNoContent, ""},
@@ -274,5 +274,66 @@ func TestCoachBlockFlow(t *testing.T) {
 
 	if paths := deleter.Paths(); len(paths) != 1 || paths[0] != video.StoragePath {
 		t.Errorf("deleted files = %v, want [%s]", paths, video.StoragePath)
+	}
+}
+
+// TestProgramFlow walks through the day-by-day program: the coach plans an
+// exercise, copies the week, the trainee logs their sets, and the week page
+// shows planned vs done.
+func TestProgramFlow(t *testing.T) {
+	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
+	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), &files.MemoryDeleter{})
+
+	setup := []struct{ method, path, token, body string }{
+		{http.MethodPost, "/api/v1/users", "coach-token", `{"displayName":"Coach Carter"}`},
+		{http.MethodPut, "/api/v1/users/me/role", "coach-token", `{"role":"coach"}`},
+		{http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`},
+		{http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`},
+		{http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`},
+	}
+	for _, s := range setup {
+		if rec := call(t, srv, s.method, s.path, s.token, s.body); rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", s.method, s.path, rec.Code, rec.Body)
+		}
+	}
+
+	start := time.Now().UTC().Format("2006-01-02")
+	rec := call(t, srv, http.MethodPost, "/api/v1/coach/trainees/trainee-1/workout-blocks", "coach-token",
+		`{"title":"Strength","startDate":"`+start+`","weeks":3,"daysPerWeek":2}`)
+	var block models.WorkoutBlock
+	_ = json.Unmarshal(rec.Body.Bytes(), &block)
+
+	coachBlock := "/api/v1/coach/workout-blocks/" + block.ID
+	rec = call(t, srv, http.MethodPost, coachBlock+"/weeks/1/days/1/exercises", "coach-token",
+		`{"name":"Squat","sets":3,"reps":5,"load":140,"loadUnit":"kg","targetRpe":8}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add exercise: %d %s", rec.Code, rec.Body)
+	}
+	var squat models.Exercise
+	_ = json.Unmarshal(rec.Body.Bytes(), &squat)
+
+	steps := []struct {
+		name, method, path, token, body string
+		wantStatus                      int
+		wantBody                        string
+	}{
+		{"trainee can't plan exercises", http.MethodPost, coachBlock + "/weeks/1/days/1/exercises", "trainee-token", `{"name":"Curl","sets":3,"reps":10,"loadUnit":"kg"}`, http.StatusForbidden, ""},
+		{"coach copies week 1 to weeks 2 and 3", http.MethodPost, coachBlock + "/weeks/1/copy", "coach-token", `{"toWeeks":[2,3]}`, http.StatusOK, `"copied":2`},
+		{"week 3 has the squat", http.MethodGet, "/api/v1/workout-blocks/" + block.ID + "/weeks/3/days/1", "trainee-token", "", http.StatusOK, `"name":"Squat"`},
+		{"trainee logs their sets", http.MethodPut, "/api/v1/trainee/exercises/" + squat.ID + "/log", "trainee-token", `{"unit":"kg","sets":[{"set":1,"weight":140,"reps":5,"rpe":8,"done":true}]}`, http.StatusOK, `"loggedUnit":"kg"`},
+		{"coach can't log sets", http.MethodPut, "/api/v1/trainee/exercises/" + squat.ID + "/log", "coach-token", `{"unit":"kg","sets":[]}`, http.StatusForbidden, ""},
+		{"week page shows planned vs done", http.MethodGet, "/api/v1/workout-blocks/" + block.ID + "/weeks/1", "coach-token", "", http.StatusOK, `"exercisesPlanned":1,"exercisesDone":1`},
+		{"block page counts every week", http.MethodGet, "/api/v1/workout-blocks/" + block.ID, "coach-token", "", http.StatusOK, `"exercisesPlanned":1,"exercisesDone":0`},
+		{"coach deletes the exercise", http.MethodDelete, "/api/v1/coach/exercises/" + squat.ID, "coach-token", "", http.StatusNoContent, ""},
+		{"week 1 day 1 is empty again", http.MethodGet, "/api/v1/workout-blocks/" + block.ID + "/weeks/1/days/1", "trainee-token", "", http.StatusOK, `"exercises":[]`},
+	}
+	for _, step := range steps {
+		rec := call(t, srv, step.method, step.path, step.token, step.body)
+		if rec.Code != step.wantStatus {
+			t.Fatalf("%s: status = %d, want %d; body=%s", step.name, rec.Code, step.wantStatus, rec.Body)
+		}
+		if step.wantBody != "" && !strings.Contains(rec.Body.String(), step.wantBody) {
+			t.Fatalf("%s: body %s does not contain %s", step.name, rec.Body, step.wantBody)
+		}
 	}
 }

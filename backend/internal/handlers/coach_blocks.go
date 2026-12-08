@@ -182,8 +182,8 @@ func (h *CoachBlockHandler) UpdateBlock(c echo.Context) error {
 
 // DeleteBlock handles DELETE /api/v1/coach/workout-blocks/:blockId.
 //
-// It deletes everything in the block: videos (records and files), day notes
-// and comments, and finally the block itself. The block goes last, so if
+// It deletes everything in the block: videos (records and files), day notes,
+// comments and exercises, and finally the block itself. The block goes last, so if
 // something fails halfway the coach can simply press Delete again.
 func (h *CoachBlockHandler) DeleteBlock(c echo.Context) error {
 	block, err := h.loadCoachBlock(c)
@@ -229,7 +229,18 @@ func (h *CoachBlockHandler) DeleteBlock(c echo.Context) error {
 		}
 	}
 
-	// 4. The block itself.
+	// 4. Exercises (the program and the lifter's logged sets).
+	exercises, err := h.Workouts.ListExercisesForBlock(ctx, block.ID)
+	if err != nil {
+		return err
+	}
+	for _, ex := range exercises {
+		if err := h.Workouts.DeleteExercise(ctx, ex.ID); err != nil {
+			return err
+		}
+	}
+
+	// 5. The block itself.
 	if err := h.Workouts.DeleteWorkoutBlock(ctx, block.ID); err != nil {
 		return err
 	}

@@ -131,6 +131,11 @@ export function BlockPage() {
                     {week.isCurrent && <span className="current-badge">This week</span>}
                   </div>
                   <span className="muted">{formatDateRange(week.startDate, week.endDate)}</span>
+                  {week.exercisesPlanned > 0 && (
+                    <span className="small-text">
+                      {week.exercisesDone}/{week.exercisesPlanned} exercises done
+                    </span>
+                  )}
                   <span className="tile-stats">
                     <span>{plural(week.videoCount, 'video')}</span>
                     <span>

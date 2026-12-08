@@ -13,6 +13,7 @@ var (
 	ErrWorkoutBlockNotFound = errors.New("workout block not found")
 	ErrVideoNotFound        = errors.New("video not found")
 	ErrCommentNotFound      = errors.New("comment not found")
+	ErrExerciseNotFound     = errors.New("exercise not found")
 )
 
 // WorkoutStore describes what we can do with workout blocks, their videos and
@@ -64,6 +65,20 @@ type WorkoutStore interface {
 	CreateComment(ctx context.Context, comment *models.Comment) error
 	// DeleteComment removes a comment.
 	DeleteComment(ctx context.Context, id string) error
+
+	// ---- Exercises (the day-by-day program) ----
+
+	// ListExercisesForBlock returns every exercise in a block, sorted by
+	// week, then day, then order.
+	ListExercisesForBlock(ctx context.Context, blockID string) ([]models.Exercise, error)
+	// GetExercise returns one exercise, or ErrExerciseNotFound.
+	GetExercise(ctx context.Context, id string) (*models.Exercise, error)
+	// CreateExercise saves a new exercise. An ID is generated if exercise.ID is empty.
+	CreateExercise(ctx context.Context, exercise *models.Exercise) error
+	// UpdateExercise saves changes to an existing exercise.
+	UpdateExercise(ctx context.Context, exercise *models.Exercise) error
+	// DeleteExercise removes an exercise.
+	DeleteExercise(ctx context.Context, id string) error
 }
 
 // sortNewestFirst sorts blocks so the latest start date comes first.
@@ -85,5 +100,19 @@ func sortVideosOldestFirst(videos []models.WorkoutVideo) {
 func sortCommentsOldestFirst(comments []models.Comment) {
 	sort.Slice(comments, func(i, j int) bool {
 		return comments[i].CreatedAt.Before(comments[j].CreatedAt)
+	})
+}
+
+// sortExercises sorts exercises by week, then day, then their order on the day.
+func sortExercises(exercises []models.Exercise) {
+	sort.Slice(exercises, func(i, j int) bool {
+		a, b := exercises[i], exercises[j]
+		if a.Week != b.Week {
+			return a.Week < b.Week
+		}
+		if a.Day != b.Day {
+			return a.Day < b.Day
+		}
+		return a.Order < b.Order
 	})
 }
