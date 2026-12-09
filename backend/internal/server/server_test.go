@@ -12,6 +12,7 @@ import (
 
 	fbauth "firebase.google.com/go/v4/auth"
 
+	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
 	"github.com/bebo561/ironvault/backend/internal/files"
 	"github.com/bebo561/ironvault/backend/internal/models"
@@ -48,9 +49,32 @@ func call(t *testing.T, srv http.Handler, method, path, token, body string) *htt
 	return rec
 }
 
+// testDeps returns in-memory versions of everything the server needs.
+func testDeps() Deps {
+	return Deps{
+		Verifier: fakeVerifier{},
+		Accounts: &auth.MemoryAccountDeleter{},
+		Users:    store.NewMemoryUserStore(),
+		Workouts: store.NewMemoryWorkoutStore(),
+		Invites:  store.NewMemoryInviteStore(),
+		Files:    &files.MemoryDeleter{},
+	}
+}
+
+// withWorkouts and withFiles swap in a store or deleter a test wants to inspect.
+func withWorkouts(d Deps, workouts store.WorkoutStore) Deps {
+	d.Workouts = workouts
+	return d
+}
+
+func withFiles(d Deps, deleter files.Deleter) Deps {
+	d.Files = deleter
+	return d
+}
+
 func newTestServer() http.Handler {
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	return New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), &files.MemoryDeleter{})
+	return New(cfg, testDeps())
 }
 
 func TestHealth(t *testing.T) {
@@ -159,7 +183,7 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 func TestTrainingLogFlow(t *testing.T) {
 	workouts := store.NewMemoryWorkoutStore()
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), workouts, &files.MemoryDeleter{})
+	srv := New(cfg, withWorkouts(testDeps(), workouts))
 
 	call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`)
 	call(t, srv, http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`)
@@ -209,7 +233,7 @@ func TestTrainingLogFlow(t *testing.T) {
 func TestCoachBlockFlow(t *testing.T) {
 	deleter := &files.MemoryDeleter{}
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), deleter)
+	srv := New(cfg, withFiles(testDeps(), deleter))
 
 	setup := []struct{ method, path, token, body string }{
 		{http.MethodPost, "/api/v1/users", "coach-token", `{"displayName":"Coach Carter"}`},
@@ -282,7 +306,7 @@ func TestCoachBlockFlow(t *testing.T) {
 // shows planned vs done.
 func TestProgramFlow(t *testing.T) {
 	cfg := config.Config{AllowedOrigins: []string{"http://localhost:5173"}}
-	srv := New(cfg, fakeVerifier{}, store.NewMemoryUserStore(), store.NewMemoryWorkoutStore(), &files.MemoryDeleter{})
+	srv := New(cfg, testDeps())
 
 	setup := []struct{ method, path, token, body string }{
 		{http.MethodPost, "/api/v1/users", "coach-token", `{"displayName":"Coach Carter"}`},
@@ -339,5 +363,68 @@ func TestProgramFlow(t *testing.T) {
 		if step.wantBody != "" && !strings.Contains(rec.Body.String(), step.wantBody) {
 			t.Fatalf("%s: body %s does not contain %s", step.name, rec.Body, step.wantBody)
 		}
+	}
+}
+
+// TestInviteFlow: a coach makes an invite link, a brand-new user signs up,
+// accepts it, and shows up in the coach's lifters.
+func TestInviteFlow(t *testing.T) {
+	srv := newTestServer()
+
+	// The coach makes their profile and an invite.
+	call(t, srv, http.MethodPost, "/api/v1/users", "coach-token", `{"displayName":"Coach Carter"}`)
+	call(t, srv, http.MethodPut, "/api/v1/users/me/role", "coach-token", `{"role":"coach"}`)
+	rec := call(t, srv, http.MethodPost, "/api/v1/coach/invites", "coach-token", "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create invite: %d %s", rec.Code, rec.Body)
+	}
+	var invite models.Invite
+	_ = json.Unmarshal(rec.Body.Bytes(), &invite)
+
+	// Anyone can look the invite up, without signing in.
+	rec = call(t, srv, http.MethodGet, "/api/v1/invites/"+invite.Code, "", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"valid"`) {
+		t.Fatalf("lookup: %d %s", rec.Code, rec.Body)
+	}
+
+	// Accepting needs a sign-in.
+	rec = call(t, srv, http.MethodPost, "/api/v1/invites/"+invite.Code+"/accept", "", "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("accept signed out: %d", rec.Code)
+	}
+
+	// A new user signs up and accepts.
+	call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`)
+	rec = call(t, srv, http.MethodPost, "/api/v1/invites/"+invite.Code+"/accept", "trainee-token", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = call(t, srv, http.MethodGet, "/api/v1/coach/trainees", "coach-token", "")
+	if !strings.Contains(rec.Body.String(), `"uid":"trainee-1"`) {
+		t.Errorf("trainee not in coach's list: %s", rec.Body)
+	}
+	rec = call(t, srv, http.MethodGet, "/api/v1/invites/"+invite.Code, "", "")
+	if !strings.Contains(rec.Body.String(), `"status":"used"`) {
+		t.Errorf("invite not used: %s", rec.Body)
+	}
+}
+
+// TestDeleteAccountFlow: deleting your account removes your profile and login.
+func TestDeleteAccountFlow(t *testing.T) {
+	deps := testDeps()
+	srv := New(config.Config{}, deps)
+	call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`)
+
+	rec := call(t, srv, http.MethodDelete, "/api/v1/users/me", "trainee-token", "")
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	rec = call(t, srv, http.MethodGet, "/api/v1/users/me", "trainee-token", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("profile after delete: %d", rec.Code)
+	}
+	if uids := deps.Accounts.(*auth.MemoryAccountDeleter).UIDs(); len(uids) != 1 || uids[0] != "trainee-1" {
+		t.Errorf("logins deleted = %v", uids)
 	}
 }

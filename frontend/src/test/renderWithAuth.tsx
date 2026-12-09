@@ -15,6 +15,10 @@ export function mockAuth(overrides: Partial<AuthContextValue> = {}): AuthContext
     signup: vi.fn().mockResolvedValue(undefined),
     loginWithGoogle: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
+    resetPassword: vi.fn().mockResolvedValue(undefined),
+    emailVerified: true,
+    resendVerification: vi.fn().mockResolvedValue(undefined),
+    refreshVerification: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }
 }

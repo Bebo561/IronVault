@@ -29,4 +29,6 @@ type UserStore interface {
 	CreateUser(ctx context.Context, user *models.User) error
 	// UpdateUser saves changes to an existing user (it overwrites the whole profile).
 	UpdateUser(ctx context.Context, user *models.User) error
+	// DeleteUser removes a user's profile. Deleting a user that doesn't exist is fine.
+	DeleteUser(ctx context.Context, uid string) error
 }

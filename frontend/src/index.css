@@ -1451,3 +1451,135 @@ a.button-link:hover {
   font-size: 0.85rem;
   white-space: nowrap;
 }
+
+/* ---- Account essentials ---- */
+
+/* "Forgot password?" sits on the right, just under the password box. */
+.forgot-link {
+  justify-self: end;
+  margin-top: -0.5rem;
+  font-size: 0.85rem;
+}
+
+/* The "verify your email" reminder above every signed-in page. */
+.verify-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem;
+  background: rgb(220 38 38 / 0.12);
+  border-bottom: 1px solid rgb(220 38 38 / 0.4);
+  font-size: 0.9rem;
+}
+
+.verify-banner p {
+  margin: 0;
+}
+
+.verify-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.verify-message {
+  flex-basis: 100%;
+  color: var(--text-muted);
+}
+
+/* The invite page and the coach's invite box. */
+.invite-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.invite-card .brand {
+  margin: 0;
+}
+
+.invite-card p {
+  margin: 0;
+}
+
+.invite-coach {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+/* On the invite page "Sign up" is the main action, so it looks like one. */
+.invite-card a.button-link {
+  display: block;
+  padding: 0.7rem 1rem;
+  background: var(--red);
+  border: none;
+  color: white;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.invite-card a.button-link:hover {
+  background: var(--red-hover);
+}
+
+.invite-card .switch {
+  margin: 0;
+}
+
+.invite-box {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.invite-box input {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+button.invite-button {
+  width: auto;
+}
+
+/* "Delete account" at the bottom of the profile page. */
+.danger-zone {
+  margin-top: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid rgb(220 38 38 / 0.5);
+  border-radius: 10px;
+}
+
+.danger-zone h3 {
+  margin-top: 0;
+  color: var(--red-light);
+}
+
+.danger-zone > button.danger {
+  width: auto;
+}
+
+.danger-zone form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.danger-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.danger-actions button {
+  width: auto;
+}
+
+/* "Make another" after the invite link: looks like a normal link. */
+.invite-box button.link-button {
+  color: var(--red-light);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+.invite-card > p.muted {
+  text-align: center;
+}

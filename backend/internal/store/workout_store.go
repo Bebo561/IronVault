@@ -59,6 +59,8 @@ type WorkoutStore interface {
 
 	// ListCommentsForBlock returns every comment in a block, oldest first.
 	ListCommentsForBlock(ctx context.Context, blockID string) ([]models.Comment, error)
+	// ListCommentsByAuthor returns every comment someone wrote, on any block.
+	ListCommentsByAuthor(ctx context.Context, authorID string) ([]models.Comment, error)
 	// GetComment returns one comment, or ErrCommentNotFound.
 	GetComment(ctx context.Context, id string) (*models.Comment, error)
 	// CreateComment saves a new comment. An ID is generated if comment.ID is empty.

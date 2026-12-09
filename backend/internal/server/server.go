@@ -14,8 +14,20 @@ import (
 	"github.com/bebo561/ironvault/backend/internal/store"
 )
 
+// Deps are the things the server needs to talk to the outside world.
+// main.go passes the real Firebase versions; tests pass in-memory fakes.
+type Deps struct {
+	Verifier auth.TokenVerifier  // checks sign-in tokens
+	Accounts auth.AccountDeleter // deletes Firebase logins
+	Users    store.UserStore
+	Workouts store.WorkoutStore
+	Invites  store.InviteStore
+	Files    files.Deleter // deletes files in Firebase Storage
+}
+
 // New builds the Echo instance with middleware and routes registered.
-func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, workouts store.WorkoutStore, fileDeleter files.Deleter) *echo.Echo {
+func New(cfg config.Config, deps Deps) *echo.Echo {
+	verifier, users, workouts, fileDeleter := deps.Verifier, deps.Users, deps.Workouts, deps.Files
 	e := echo.New()
 	e.HideBanner = true
 
@@ -34,6 +46,10 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	api := e.Group("/api/v1")
 	api.GET("/health", handlers.Health)
 
+	// Invite links: anyone can look one up (even before signing up).
+	inviteHandler := handlers.NewInviteHandler(users, deps.Invites)
+	api.GET("/invites/:code", inviteHandler.GetInvite)
+
 	// Routes below require a valid Firebase ID token.
 	protected := api.Group("", auth.Middleware(verifier))
 	userHandler := handlers.NewUserHandler(users)
@@ -42,6 +58,14 @@ func New(cfg config.Config, verifier auth.TokenVerifier, users store.UserStore, 
 	protected.PUT("/users/me", userHandler.UpdateMe)
 	protected.PUT("/users/me/role", userHandler.SetRole)
 	protected.GET("/users/:uid", userHandler.GetUser) // coaches and their trainees only
+
+	// Deleting your own account (all your data and your login).
+	accountHandler := handlers.NewAccountHandler(users, workouts, deps.Invites, fileDeleter, deps.Accounts)
+	protected.DELETE("/users/me", accountHandler.DeleteMe)
+
+	// Invite links: coaches make them, signed-in users accept them.
+	protected.POST("/coach/invites", inviteHandler.CreateInvite)
+	protected.POST("/invites/:code/accept", inviteHandler.AcceptInvite)
 
 	coachHandler := handlers.NewCoachHandler(users)
 	protected.GET("/coach/trainees", coachHandler.ListTrainees)

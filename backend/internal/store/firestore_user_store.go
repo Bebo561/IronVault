@@ -97,3 +97,9 @@ func (s *FirestoreUserStore) UpdateUser(ctx context.Context, user *models.User) 
 	_, err := s.client.Collection(usersCollection).Doc(user.UID).Set(ctx, user)
 	return err
 }
+
+// DeleteUser removes the document users/{uid}.
+func (s *FirestoreUserStore) DeleteUser(ctx context.Context, uid string) error {
+	_, err := s.client.Collection(usersCollection).Doc(uid).Delete(ctx)
+	return err
+}

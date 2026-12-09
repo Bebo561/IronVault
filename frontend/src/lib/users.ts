@@ -141,3 +141,11 @@ export async function getMyCoach(): Promise<UserProfile | null> {
     throw err
   }
 }
+
+/**
+ * Deletes the signed-in user's account: their data, photo and login.
+ * Sign out afterwards (the login no longer exists).
+ */
+export function deleteMyAccount(): Promise<void> {
+  return apiFetch<void>('/api/v1/users/me', { method: 'DELETE' })
+}

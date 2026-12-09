@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
   'auth/popup-closed-by-user': 'The Google sign-in window was closed.',
   'auth/network-request-failed': 'Network error. Check your connection.',
+  'auth/missing-email': 'Please enter your email address.',
 }
 
 export function getAuthErrorMessage(error: unknown): string {

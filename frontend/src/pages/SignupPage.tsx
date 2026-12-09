@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/auth'
 import { getAuthErrorMessage } from '../lib/authErrors'
+import { nextPath, withNext } from '../lib/nextPath'
 
 export function SignupPage() {
   const { user, signup } = useAuth()
   const navigate = useNavigate()
+  // Where to go afterwards, e.g. back to an invite link ("/" by default).
+  const [searchParams] = useSearchParams()
+  const next = nextPath(searchParams)
 
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
@@ -16,7 +20,7 @@ export function SignupPage() {
 
   // Already signed in (and not in the middle of signing up)? Go to the dashboard.
   if (user && !submitting) {
-    return <Navigate to="/" replace />
+    return <Navigate to={next} replace />
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -32,7 +36,7 @@ export function SignupPage() {
     setSubmitting(true)
     try {
       await signup(displayName.trim(), email, password)
-      navigate('/', { replace: true })
+      navigate(next, { replace: true })
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {
@@ -103,7 +107,7 @@ export function SignupPage() {
         </form>
 
         <p className="switch">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to={withNext('/login', next)}>Sign in</Link>
         </p>
       </div>
     </main>

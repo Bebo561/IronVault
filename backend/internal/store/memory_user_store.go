@@ -78,3 +78,11 @@ func (s *MemoryUserStore) UpdateUser(_ context.Context, user *models.User) error
 	s.users[user.UID] = *user
 	return nil
 }
+
+func (s *MemoryUserStore) DeleteUser(_ context.Context, uid string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	delete(s.users, uid)
+	return nil
+}

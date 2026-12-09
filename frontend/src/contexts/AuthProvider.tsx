@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -19,11 +21,15 @@ import { AuthContext, type AuthContextValue } from './auth'
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  // Firebase changes user.emailVerified in place (after user.reload()), which
+  // React can't see, so we keep our own copy.
+  const [emailVerified, setEmailVerified] = useState(true)
 
   // Firebase calls this whenever the user signs in or out.
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser)
+      setEmailVerified(firebaseUser?.emailVerified ?? true)
       setLoading(false)
     })
     return unsubscribe
@@ -45,6 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await updateProfile(result.user, { displayName })
         // 3. Save their profile in our Go backend.
         await createUserProfile(displayName)
+        // 4. Email them a link to prove the address is theirs. If this fails
+        //    they can press "Resend" on the banner, so don't stop sign-up.
+        setEmailVerified(false)
+        try {
+          await sendEmailVerification(result.user)
+        } catch {
+          // ignore: see above
+        }
       },
 
       loginWithGoogle: async () => {
@@ -54,8 +68,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
 
       logout: () => signOut(auth),
+
+      resetPassword: (email) => sendPasswordResetEmail(auth, email),
+
+      emailVerified,
+
+      resendVerification: async () => {
+        if (auth.currentUser) await sendEmailVerification(auth.currentUser)
+      },
+
+      refreshVerification: async () => {
+        if (!auth.currentUser) return
+        await auth.currentUser.reload() // fetches the latest account info
+        setEmailVerified(auth.currentUser.emailVerified)
+      },
     }),
-    [user, loading],
+    [user, loading, emailVerified],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
