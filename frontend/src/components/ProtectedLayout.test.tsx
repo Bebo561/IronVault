@@ -63,4 +63,11 @@ describe('ProtectedLayout', () => {
 
     expect(await screen.findByText(/server down/)).toBeInTheDocument()
   })
+
+  it('reminds unverified users to verify their email', async () => {
+    vi.mocked(loadMyProfile).mockResolvedValue(makeProfile({ role: 'trainee' }))
+    renderWithAuth(routes(), { auth: mockAuth({ user: fakeUser, emailVerified: false }) })
+    expect(await screen.findByText('home page')).toBeInTheDocument()
+    expect(screen.getByText(/verify your email/i)).toBeInTheDocument()
+  })
 })

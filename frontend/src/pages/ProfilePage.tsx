@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { useAuth } from '../contexts/auth'
@@ -7,7 +7,7 @@ import { useProfile } from '../contexts/profile'
 import { checkPhotoFile } from '../lib/photoValidation'
 import { uploadProfilePhoto } from '../lib/photos'
 import { convertStats, heightUnit, toEditable, type StatNumbers } from '../lib/profileFields'
-import { updateMyProfile, type EditableProfile, type Units, type UserProfile } from '../lib/users'
+import { deleteMyAccount, updateMyProfile, type EditableProfile, type Units, type UserProfile } from '../lib/users'
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong'
@@ -31,6 +31,90 @@ function textToStats(text: StatText): StatNumbers {
 }
 
 const BIO_MAX = 500
+
+/**
+ * "Delete account": the user types their email to confirm, then everything
+ * is deleted and they're signed out. This can't be undone.
+ */
+function DeleteAccount({ email, isCoach }: { email: string; isCoach: boolean }) {
+  const { logout } = useAuth()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
+
+  const confirmed = typed.trim().toLowerCase() === email.toLowerCase()
+
+  async function handleDelete(e: FormEvent) {
+    e.preventDefault()
+    if (!confirmed) return
+    setError('')
+    setDeleting(true)
+    try {
+      await deleteMyAccount()
+      await logout() // the login is gone, so sign out here too
+      navigate('/login', { replace: true })
+    } catch (err) {
+      setError(errorMessage(err))
+      setDeleting(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <section className="danger-zone">
+        <h3>Delete account</h3>
+        <button type="button" className="danger" onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="danger-zone">
+      <h3>Delete account</h3>
+      <p>This permanently deletes:</p>
+      <ul>
+        <li>your profile, photo and login</li>
+        {isCoach ? (
+          <>
+            <li>your comments and invite links</li>
+            <li>your link to your lifters (they keep their accounts and training logs)</li>
+          </>
+        ) : (
+          <>
+            <li>all your workout blocks, videos, notes and logged sets</li>
+            <li>your comments</li>
+          </>
+        )}
+      </ul>
+      <p>
+        <strong>This can't be undone.</strong>
+      </p>
+      <form onSubmit={handleDelete}>
+        <label>
+          Type your email ({email}) to confirm
+          <input type="email" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+        </label>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <div className="danger-actions">
+          <button type="button" className="secondary" disabled={deleting} onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+          <button type="submit" className="danger" disabled={!confirmed || deleting}>
+            {deleting ? 'Deleting…' : 'Delete forever'}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
 
 /**
  * The signed-in user's own profile. Everyone has a photo, screen name and bio.
@@ -319,6 +403,8 @@ export function ProfilePage() {
             Sign out
           </button>
         </div>
+
+        <DeleteAccount email={profile.email} isCoach={isCoach} />
       </main>
     </div>
   )

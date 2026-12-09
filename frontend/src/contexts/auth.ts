@@ -10,6 +10,18 @@ export interface AuthContextValue {
   signup: (displayName: string, email: string, password: string) => Promise<void>
   loginWithGoogle: () => Promise<void>
   logout: () => Promise<void>
+  /** Emails a "reset your password" link (Firebase sends it). */
+  resetPassword: (email: string) => Promise<void>
+  /**
+   * False when the user signed up with email and password and hasn't clicked
+   * the link in the verification email yet. (Google accounts are already
+   * verified.) True when signed out.
+   */
+  emailVerified: boolean
+  /** Sends the verification email again. */
+  resendVerification: () => Promise<void>
+  /** Asks Firebase again whether the email is verified (after they click the link). */
+  refreshVerification: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)

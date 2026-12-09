@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/auth'
 import { getAuthErrorMessage } from '../lib/authErrors'
+import { nextPath, withNext } from '../lib/nextPath'
 
 export function LoginPage() {
   const { user, login, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
+  // Where to go afterwards, e.g. back to an invite link ("/" by default).
+  const [searchParams] = useSearchParams()
+  const next = nextPath(searchParams)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -15,7 +19,7 @@ export function LoginPage() {
   // Already signed in? Go straight to the dashboard.
   // (While a Google sign-in is still saving the profile, stay here until it finishes.)
   if (user && !submitting) {
-    return <Navigate to="/" replace />
+    return <Navigate to={next} replace />
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -24,7 +28,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await login(email, password)
-      navigate('/', { replace: true })
+      navigate(next, { replace: true })
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {
@@ -37,7 +41,7 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await loginWithGoogle()
-      navigate('/', { replace: true })
+      navigate(next, { replace: true })
     } catch (err) {
       setError(getAuthErrorMessage(err))
     } finally {
@@ -72,6 +76,9 @@ export function LoginPage() {
               required
             />
           </label>
+          <Link to="/forgot-password" className="forgot-link">
+            Forgot password?
+          </Link>
 
           {error && (
             <p role="alert" className="error">
@@ -91,7 +98,7 @@ export function LoginPage() {
         </button>
 
         <p className="switch">
-          Don't have an account? <Link to="/signup">Sign up</Link>
+          Don't have an account? <Link to={withNext('/signup', next)}>Sign up</Link>
         </p>
       </div>
     </main>

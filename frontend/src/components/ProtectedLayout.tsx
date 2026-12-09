@@ -3,13 +3,15 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/auth'
 import { ProfileContext } from '../contexts/profile'
 import { loadMyProfile, type UserProfile } from '../lib/users'
+import { VerifyEmailBanner } from './VerifyEmailBanner'
 
 /**
  * Wraps every page that needs a signed-in user. It:
  *   1. sends signed-out users to /login,
  *   2. loads the user's profile from the backend,
  *   3. sends users who haven't picked a role yet to /choose-role,
- *   4. makes the profile available to the pages inside (see useProfile).
+ *   4. makes the profile available to the pages inside (see useProfile),
+ *   5. shows the "verify your email" reminder when needed.
  */
 export function ProtectedLayout() {
   const { user, loading, logout } = useAuth()
@@ -71,6 +73,7 @@ export function ProtectedLayout() {
 
   return (
     <ProfileContext.Provider value={contextValue}>
+      <VerifyEmailBanner />
       <Outlet />
     </ProfileContext.Provider>
   )

@@ -225,6 +225,51 @@ The charts use [Recharts](https://recharts.org) (`components/ProgressCharts.tsx`
 The maths lives in `backend/internal/progress`, which has no database code,
 so it's easy to test.
 
+## Account essentials
+
+**Forgot password:** the sign-in page links to `/forgot-password`. Firebase
+emails a link where the user picks a new password. The page always says
+"If an account exists for that email, we've sent a link", so it can't be used
+to find out who has an account.
+
+**Verify your email:** after signing up with email and password, Firebase
+sends a verification email. Until the user clicks the link, a banner at the top
+of every signed-in page reminds them, with **Resend email** and **I've
+verified** buttons. It's only a reminder: nothing is blocked. Google accounts
+are already verified, so they never see it. Firebase's own page handles the
+link, so there's nothing to set up.
+
+**Delete your account:** at the bottom of the profile page. The user types
+their email to confirm, then `DELETE /api/v1/users/me` removes, in order:
+
+1. a lifter's workout blocks and everything in them (videos and their files,
+   notes, comments and exercises),
+2. a coach's links to their lifters (the lifters keep their accounts and
+   training logs, they just have no coach) and the coach's invite links,
+3. every comment the user wrote,
+4. their profile photo,
+5. their Firebase login,
+6. their profile.
+
+The profile goes last, so if something fails halfway, pressing Delete again
+finishes the job. The code is in `backend/internal/handlers/account.go`.
+
+**Invite links:** on their home page a coach can **Create invite link** and
+send it to someone who hasn't signed up yet (by text, email, ...). The link
+(`/invite/{code}`) shows "Coach Carter invited you to train with them":
+
+- signed out, they **Sign up** (or **Sign in**) and come straight back,
+- signed in, they press **Join Coach Carter** and become that coach's lifter.
+
+Each link works once and expires after 7 days. The code is 16 random bytes,
+so links can't be guessed. People who already have a different coach, and
+coach accounts, can't use them. Invites are saved in the `invites` Firestore
+collection (`code` is the document ID; also `coachId`, `createdAt`,
+`expiresAt`, `usedBy`, `usedAt`).
+
+The sign-in and sign-up pages accept `?next=/some/page` to send people back
+afterwards. Only paths on this site are allowed (`frontend/src/lib/nextPath.ts`).
+
 ## Firebase setup
 
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
@@ -311,3 +356,7 @@ cd backend && go test ./...
 | DELETE | `/api/v1/trainee/videos/:videoId` | trainee | delete a video's record and its comments |
 | PUT    | `/api/v1/trainee/exercises/:exerciseId/log` | trainee | save the sets you did (body: `{"unit": "kg", "sets": [{"set": 1, "weight": 140, "reps": 3, "rpe": 8, "done": true}]}`); returns `{"exercise", "newPRs"}` and raises your best lifts |
 | GET    | `/api/v1/users/:uid/progress` | the trainee or their coach | best lifts, estimated 1RM per exercise, weekly volume and planned vs done |
+| DELETE | `/api/v1/users/me`             | yes  | delete your account: your data, photo and Firebase login (see "Account essentials") |
+| POST   | `/api/v1/coach/invites`        | coach | make an invite link; returns `{"code", "coachId", "createdAt", "expiresAt"}` |
+| GET    | `/api/v1/invites/:code`        | no   | look up an invite: `{"coach": {"uid", "displayName", "photoUrl"}, "status": "valid"\|"expired"\|"used", "expiresAt"}` (404 if unknown) |
+| POST   | `/api/v1/invites/:code/accept` | yes  | join the invite's coach (410 if expired or used, 409 if you're a coach or already have a coach) |

@@ -4,7 +4,9 @@ import { CoachOnly } from './components/CoachOnly'
 import { BlockPage } from './pages/BlockPage'
 import { ChooseRolePage } from './pages/ChooseRolePage'
 import { DayPage } from './pages/DayPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
+import { InvitePage } from './pages/InvitePage'
 import { LifterPage } from './pages/LifterPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
@@ -19,6 +21,9 @@ export default function App() {
       {/* Anyone can see these */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      {/* A coach's invite link. Signed out or in; the page handles both. */}
+      <Route path="/invite/:code" element={<InvitePage />} />
 
       {/* These need a signed-in user (ProtectedLayout checks) */}
       <Route element={<ProtectedLayout />}>

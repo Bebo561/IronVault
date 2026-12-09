@@ -2,12 +2,12 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { uploadProfilePhoto } from '../lib/photos'
-import { updateMyProfile } from '../lib/users'
+import { deleteMyAccount, updateMyProfile } from '../lib/users'
 import { toEditable } from '../lib/profileFields'
 import { makeProfile, mockAuth, renderWithAuth } from '../test/renderWithAuth'
 import { ProfilePage } from './ProfilePage'
 
-vi.mock('../lib/users', () => ({ updateMyProfile: vi.fn() }))
+vi.mock('../lib/users', () => ({ updateMyProfile: vi.fn(), deleteMyAccount: vi.fn() }))
 vi.mock('../lib/photos', () => ({ uploadProfilePhoto: vi.fn() }))
 
 const me = makeProfile({ displayName: 'Tina', email: 'tina@x.com', role: 'trainee' })
@@ -145,5 +145,49 @@ describe('ProfilePage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(auth.logout).toHaveBeenCalled()
+  })
+
+  describe('delete account', () => {
+    it('only deletes after typing the email, then signs out', async () => {
+      vi.mocked(deleteMyAccount).mockResolvedValue(undefined)
+      const auth = mockAuth()
+      renderWithAuth(<ProfilePage />, { profile: me, route: '/profile', auth })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+      expect(screen.getByText(/workout blocks, videos, notes/)).toBeInTheDocument()
+      const deleteButton = screen.getByRole('button', { name: 'Delete forever' })
+      expect(deleteButton).toBeDisabled()
+
+      const input = screen.getByLabelText(/type your email/i)
+      await userEvent.type(input, 'wrong@x.com')
+      expect(deleteButton).toBeDisabled()
+
+      await userEvent.clear(input)
+      await userEvent.type(input, 'TINA@x.com')
+      expect(deleteButton).toBeEnabled()
+      await userEvent.click(deleteButton)
+
+      expect(deleteMyAccount).toHaveBeenCalled()
+      expect(auth.logout).toHaveBeenCalled()
+    })
+
+    it('explains what a coach loses', async () => {
+      renderWithAuth(<ProfilePage />, { profile: coach, route: '/profile' })
+      await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+      expect(screen.getByText(/they keep their accounts and training logs/)).toBeInTheDocument()
+    })
+
+    it('shows errors and does not sign out', async () => {
+      vi.mocked(deleteMyAccount).mockRejectedValue(new Error('server down'))
+      const auth = mockAuth()
+      renderWithAuth(<ProfilePage />, { profile: me, route: '/profile', auth })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Delete my account…' }))
+      await userEvent.type(screen.getByLabelText(/type your email/i), 'tina@x.com')
+      await userEvent.click(screen.getByRole('button', { name: 'Delete forever' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('server down')
+      expect(auth.logout).not.toHaveBeenCalled()
+    })
   })
 })

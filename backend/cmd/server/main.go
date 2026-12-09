@@ -37,7 +37,7 @@ func main() {
 	}
 	defer firestoreClient.Close()
 
-	// Used to delete video files when a coach deletes a workout block.
+	// Used to delete video files and profile photos when blocks or accounts are deleted.
 	var fileDeleter files.Deleter = files.NoopDeleter{}
 	if cfg.FirebaseStorageBucket != "" {
 		fileDeleter, err = files.NewStorageDeleter(ctx, app, cfg.FirebaseStorageBucket)
@@ -49,8 +49,14 @@ func main() {
 	}
 
 	userStore := store.NewFirestoreUserStore(firestoreClient)
-	workoutStore := store.NewFirestoreWorkoutStore(firestoreClient)
-	e := server.New(cfg, authClient, userStore, workoutStore, fileDeleter)
+	e := server.New(cfg, server.Deps{
+		Verifier: authClient,
+		Accounts: auth.FirebaseAccountDeleter{Client: authClient},
+		Users:    userStore,
+		Workouts: store.NewFirestoreWorkoutStore(firestoreClient),
+		Invites:  store.NewFirestoreInviteStore(firestoreClient),
+		Files:    fileDeleter,
+	})
 
 	go func() {
 		if err := e.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {

@@ -190,58 +190,7 @@ func (h *CoachBlockHandler) DeleteBlock(c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx := c.Request().Context()
-
-	// 1. Videos: delete the record, then try to delete the file.
-	videos, err := h.Workouts.ListVideosForBlock(ctx, block.ID)
-	if err != nil {
-		return err
-	}
-	for _, v := range videos {
-		if err := h.Workouts.DeleteVideo(ctx, v.ID); err != nil {
-			return err
-		}
-		// A file we couldn't delete isn't worth failing the request over.
-		if err := h.Files.Delete(ctx, v.StoragePath); err != nil {
-			c.Logger().Warnf("could not delete video file %q: %v", v.StoragePath, err)
-		}
-	}
-
-	// 2. Day notes.
-	logs, err := h.Workouts.ListDayLogsForBlock(ctx, block.ID)
-	if err != nil {
-		return err
-	}
-	for _, l := range logs {
-		if err := h.Workouts.DeleteDayLog(ctx, l.ID); err != nil {
-			return err
-		}
-	}
-
-	// 3. Comments.
-	comments, err := h.Workouts.ListCommentsForBlock(ctx, block.ID)
-	if err != nil {
-		return err
-	}
-	for _, cm := range comments {
-		if err := h.Workouts.DeleteComment(ctx, cm.ID); err != nil {
-			return err
-		}
-	}
-
-	// 4. Exercises (the program and the lifter's logged sets).
-	exercises, err := h.Workouts.ListExercisesForBlock(ctx, block.ID)
-	if err != nil {
-		return err
-	}
-	for _, ex := range exercises {
-		if err := h.Workouts.DeleteExercise(ctx, ex.ID); err != nil {
-			return err
-		}
-	}
-
-	// 5. The block itself.
-	if err := h.Workouts.DeleteWorkoutBlock(ctx, block.ID); err != nil {
+	if err := deleteBlockAndContents(c, h.Workouts, h.Files, block.ID); err != nil {
 		return err
 	}
 	return c.NoContent(http.StatusNoContent)

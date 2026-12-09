@@ -201,6 +201,24 @@ func (s *FirestoreWorkoutStore) ListCommentsForBlock(ctx context.Context, blockI
 	return comments, nil
 }
 
+// ListCommentsByAuthor finds every comment whose "authorId" matches.
+func (s *FirestoreWorkoutStore) ListCommentsByAuthor(ctx context.Context, authorID string) ([]models.Comment, error) {
+	docs, err := s.client.Collection(commentsCollection).Where("authorId", "==", authorID).Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+
+	comments := make([]models.Comment, 0, len(docs))
+	for _, doc := range docs {
+		var comment models.Comment
+		if err := doc.DataTo(&comment); err != nil {
+			return nil, err
+		}
+		comments = append(comments, comment)
+	}
+	return comments, nil
+}
+
 // GetComment loads the document comments/{id}.
 func (s *FirestoreWorkoutStore) GetComment(ctx context.Context, id string) (*models.Comment, error) {
 	doc, err := s.client.Collection(commentsCollection).Doc(id).Get(ctx)

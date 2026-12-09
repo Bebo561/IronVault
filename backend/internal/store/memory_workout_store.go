@@ -208,6 +208,19 @@ func (s *MemoryWorkoutStore) ListCommentsForBlock(_ context.Context, blockID str
 	return result, nil
 }
 
+func (s *MemoryWorkoutStore) ListCommentsByAuthor(_ context.Context, authorID string) ([]models.Comment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := []models.Comment{}
+	for _, comment := range s.comments {
+		if comment.AuthorID == authorID {
+			result = append(result, comment)
+		}
+	}
+	return result, nil
+}
+
 func (s *MemoryWorkoutStore) GetComment(_ context.Context, id string) (*models.Comment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
