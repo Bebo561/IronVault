@@ -3,9 +3,11 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	"golang.org/x/time/rate"
 
 	"github.com/bebo561/ironvault/backend/internal/auth"
 	"github.com/bebo561/ironvault/backend/internal/config"
@@ -23,18 +25,65 @@ type Deps struct {
 	Workouts store.WorkoutStore
 	Invites  store.InviteStore
 	Files    files.Deleter // deletes files in Firebase Storage
+	Limits   Limits        // rate limits; leave empty for DefaultLimits
+}
+
+// Limits says how many requests one IP address may make.
+// Burst is how many can come at once before the per-second rate kicks in.
+//
+// The counts live in memory, so each running copy of the server (each Cloud
+// Run instance) counts separately. That's fine for a small app; a big one
+// would keep the counts in something shared like Redis.
+type Limits struct {
+	PerSecond float64 // all API requests
+	Burst     int
+
+	InvitePerSecond float64 // the public invite lookup, which needs no sign-in
+	InviteBurst     int
+}
+
+// DefaultLimits are generous for a real person clicking around, but stop
+// scripts from hammering the API or guessing invite codes.
+var DefaultLimits = Limits{PerSecond: 20, Burst: 40, InvitePerSecond: 1, InviteBurst: 5}
+
+// MaxBodySize is the biggest request body the API accepts. Videos and photos
+// go straight to Firebase Storage, so the API only ever gets small JSON.
+const MaxBodySize = "1M"
+
+// rateLimit builds Echo's rate limiting middleware, keyed by IP address.
+func rateLimit(perSecond float64, burst int) echo.MiddlewareFunc {
+	return middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+			Rate:      rate.Limit(perSecond),
+			Burst:     burst,
+			ExpiresIn: 3 * time.Minute, // forget IPs we haven't seen for a while
+		}),
+		DenyHandler: func(c echo.Context, _ string, _ error) error {
+			return echo.NewHTTPError(http.StatusTooManyRequests, "too many requests, please slow down and try again")
+		},
+	})
 }
 
 // New builds the Echo instance with middleware and routes registered.
 func New(cfg config.Config, deps Deps) *echo.Echo {
 	verifier, users, workouts, fileDeleter := deps.Verifier, deps.Users, deps.Workouts, deps.Files
+	limits := deps.Limits
+	if limits == (Limits{}) {
+		limits = DefaultLimits
+	}
+
 	e := echo.New()
 	e.HideBanner = true
+	// In production requests reach us through Firebase Hosting and Cloud Run,
+	// which put the visitor's real IP in the X-Forwarded-For header. The rate
+	// limits need the real IP, not the proxy's.
+	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.Logger())
 	e.Use(middleware.Recover())
 	e.Use(middleware.Secure())
+	e.Use(middleware.BodyLimit(MaxBodySize)) // bigger bodies get 413
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: cfg.AllowedOrigins,
 		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
@@ -43,12 +92,12 @@ func New(cfg config.Config, deps Deps) *echo.Echo {
 
 	e.GET("/healthz", handlers.Health)
 
-	api := e.Group("/api/v1")
+	api := e.Group("/api/v1", rateLimit(limits.PerSecond, limits.Burst))
 	api.GET("/health", handlers.Health)
 
 	// Invite links: anyone can look one up (even before signing up).
 	inviteHandler := handlers.NewInviteHandler(users, deps.Invites)
-	api.GET("/invites/:code", inviteHandler.GetInvite)
+	api.GET("/invites/:code", inviteHandler.GetInvite, rateLimit(limits.InvitePerSecond, limits.InviteBurst))
 
 	// Routes below require a valid Firebase ID token.
 	protected := api.Group("", auth.Middleware(verifier))

@@ -320,6 +320,98 @@ cd frontend && npm test          # watch mode; `npm run test:run` for a single r
 cd backend && go test ./...
 ```
 
+**CI:** GitHub Actions (`.github/workflows/ci.yml`) runs every check on each
+pull request and push to `main`: `gofmt`, `go vet`, `go test -race` and a
+Docker build for the backend; `tsc`, `oxlint`, `vitest` and a production build
+for the frontend. Dependabot (`.github/dependabot.yml`) opens weekly pull
+requests to update dependencies.
+
+## Deploying
+
+The frontend goes on **Firebase Hosting** and the backend on **Cloud Run**.
+Firebase Hosting forwards every `/api/...` request to the Cloud Run service
+(see the rewrites in `firebase.json`), so the browser only ever sees one
+website: no CORS problems, and `VITE_API_BASE_URL` stays empty. Every other
+path serves `index.html`, so links like `/invite/abc` work when opened
+directly.
+
+You need the [gcloud CLI](https://cloud.google.com/sdk/docs/install) and the
+[Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`),
+both signed in (`gcloud auth login`, `firebase login`). Replace `PROJECT_ID`
+below with your Firebase project ID.
+
+**1. One-time setup**
+
+```bash
+cp .firebaserc.example .firebaserc        # then put your project ID in it
+gcloud config set project PROJECT_ID
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com
+```
+
+Cloud Run runs as the project's default compute service account
+(`PROJECT_NUMBER-compute@developer.gserviceaccount.com`). In
+**IAM & Admin → IAM**, give it these roles so the backend can use Firebase:
+*Firebase Authentication Admin*, *Cloud Datastore User* and
+*Storage Object Admin*. No key file is needed: Cloud Run provides the
+credentials.
+
+**2. Backend**
+
+```bash
+gcloud run deploy ironvault-api --source backend --region us-central1 \
+  --allow-unauthenticated \
+  --set-env-vars FIREBASE_PROJECT_ID=PROJECT_ID,FIREBASE_STORAGE_BUCKET=PROJECT_ID.firebasestorage.app,ALLOWED_ORIGINS=https://PROJECT_ID.web.app
+```
+
+This builds `backend/Dockerfile` and deploys it. `--allow-unauthenticated`
+is correct: Cloud Run lets requests in, and the backend itself checks each
+user's Firebase token. The service name and region must match the rewrite in
+`firebase.json`.
+
+**3. Frontend**
+
+Create `frontend/.env.production.local` (git-ignored) with the same values as
+`.env.local`, leaving `VITE_API_BASE_URL` empty, then:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+firebase deploy --only hosting,firestore:rules,storage
+```
+
+That uploads the site, `firestore.rules` (which blocks all direct browser
+access, since only the backend uses Firestore) and `storage.rules`.
+
+**4. Firebase Console**
+
+- **Authentication → Settings → Authorized domains:** add your Hosting domain
+  (`PROJECT_ID.web.app`, plus any custom domain), or sign-in and the links in
+  emails won't work there.
+- **Authentication → Templates:** set the sender name and check the
+  password-reset and verification emails.
+
+**5. Check it works**
+
+- `https://PROJECT_ID.web.app/api/v1/health` returns `{"status":"ok"}`.
+- Sign up, verify your email, make an invite link as a coach, open it in a
+  private window and refresh the page.
+
+To ship an update, repeat step 2 (backend) and/or step 3 (frontend).
+
+**Limits:** the API refuses request bodies over 1 MB (videos and photos go
+straight to Storage) and allows about 20 requests a second per IP address.
+The public invite lookup allows only about 1 a second, so invite codes can't
+be guessed. The numbers are in `backend/internal/server/server.go`.
+
+### Before launch
+
+- [ ] **Backups:** turn on Firestore point-in-time recovery, or schedule
+      exports (Firestore → Disaster recovery).
+- [ ] **Budget alert:** Billing → Budgets & alerts, so a surprise bill
+      can't sneak up on you.
+- [ ] **Errors:** Cloud Run → Logs shows the backend's logs; set an alert
+      for 5xx responses (Cloud Monitoring → Alerting).
+- [ ] Try every email (verification, password reset) on a real inbox.
+
 ## API
 
 | Method | Path                           | Auth | Description |

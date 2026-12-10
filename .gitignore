@@ -19,3 +19,8 @@ coverage.out
 
 # Node
 node_modules/
+
+# Firebase CLI (copy .firebaserc.example to .firebaserc)
+.firebaserc
+.firebase/
+firebase-debug.log
