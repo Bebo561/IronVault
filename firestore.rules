@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// Firestore security rules for IronVault.
+//
+// The browser never talks to Firestore directly: everything goes through the
+// Go backend, which uses the Firebase Admin SDK. The Admin SDK ignores these
+// rules, so we can block every direct read and write from browsers.
+//
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

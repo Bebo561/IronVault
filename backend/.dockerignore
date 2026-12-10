@@ -1,0 +1,12 @@
+# Never copy secrets into the image.
+.env
+.env.*
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# Not needed to build.
+bin/
+server
+*.test
+coverage.out
+.git

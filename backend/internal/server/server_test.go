@@ -428,3 +428,51 @@ func TestDeleteAccountFlow(t *testing.T) {
 		t.Errorf("logins deleted = %v", uids)
 	}
 }
+
+// TestBodyLimit: the API refuses bodies over MaxBodySize.
+func TestBodyLimit(t *testing.T) {
+	srv := newTestServer()
+	big := `{"displayName":"` + strings.Repeat("a", 2<<20) + `"}` // about 2 MB
+	rec := call(t, srv, http.MethodPost, "/api/v1/users", "trainee-token", big)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413", rec.Code)
+	}
+}
+
+// TestInviteLookupRateLimit: guessing invite codes gets slowed down.
+func TestInviteLookupRateLimit(t *testing.T) {
+	deps := testDeps()
+	deps.Limits = Limits{PerSecond: 100, Burst: 100, InvitePerSecond: 0.01, InviteBurst: 3}
+	srv := New(config.Config{}, deps)
+
+	for i := range 3 {
+		if rec := call(t, srv, http.MethodGet, "/api/v1/invites/guess", "", ""); rec.Code != http.StatusNotFound {
+			t.Fatalf("request %d: status = %d, want 404", i+1, rec.Code)
+		}
+	}
+	rec := call(t, srv, http.MethodGet, "/api/v1/invites/guess", "", "")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429", rec.Code)
+	}
+	// Other routes still work: only the invite lookup is this strict.
+	if rec := call(t, srv, http.MethodGet, "/api/v1/health", "", ""); rec.Code != http.StatusOK {
+		t.Errorf("health status = %d", rec.Code)
+	}
+}
+
+// TestGeneralRateLimit: every API route has a (looser) limit per IP.
+func TestGeneralRateLimit(t *testing.T) {
+	deps := testDeps()
+	deps.Limits = Limits{PerSecond: 0.01, Burst: 2, InvitePerSecond: 100, InviteBurst: 100}
+	srv := New(config.Config{}, deps)
+
+	call(t, srv, http.MethodGet, "/api/v1/health", "", "")
+	call(t, srv, http.MethodGet, "/api/v1/health", "", "")
+	if rec := call(t, srv, http.MethodGet, "/api/v1/health", "", ""); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429", rec.Code)
+	}
+	// /healthz is outside /api/v1, so Cloud Run's health checks never get limited.
+	if rec := call(t, srv, http.MethodGet, "/healthz", "", ""); rec.Code != http.StatusOK {
+		t.Errorf("healthz status = %d", rec.Code)
+	}
+}
