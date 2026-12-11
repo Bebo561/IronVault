@@ -6,6 +6,10 @@ describe('checkPhotoFile', () => {
     expect(checkPhotoFile(new File(['x'], 'a.png', { type: 'image/png' }))).toBeNull()
   })
 
+  it('rejects SVG images, which can contain scripts', () => {
+    expect(checkPhotoFile(new File(['<svg/>'], 'a.svg', { type: 'image/svg+xml' }))).toMatch(/JPG, PNG/)
+  })
+
   it('rejects files that are not images', () => {
     expect(checkPhotoFile(new File(['x'], 'a.pdf', { type: 'application/pdf' }))).toMatch(/image/)
   })

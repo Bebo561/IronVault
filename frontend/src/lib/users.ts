@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from './api'
+import type { UserSummary } from './workouts'
 
 /** The two kinds of users. An empty string means "not chosen yet". */
 export type Role = 'coach' | 'trainee'
@@ -11,6 +12,8 @@ export interface UserProfile {
   role: Role | ''
   /** Trainees only: the UID of their coach. Missing when they have no coach. */
   coachId?: string
+  /** Trainees only: a coach waiting for them to accept. Missing when none. */
+  pendingCoachId?: string
   /** Profile picture URL (Firebase Storage). Missing when there's no photo. */
   photoUrl?: string
   createdAt: string
@@ -113,9 +116,13 @@ export function listTrainees(): Promise<UserProfile[]> {
   return apiFetch<UserProfile[]>('/api/v1/coach/trainees')
 }
 
-/** Adds an existing trainee to the coach's list, by their email. */
-export function addTrainee(email: string): Promise<UserProfile> {
-  return apiFetch<UserProfile>('/api/v1/coach/trainees', {
+/**
+ * Asks a lifter to join the coach, by their email. They're added once they
+ * accept on their home page. The message is the same whether or not the
+ * email has an account (so nobody can use this to find out who signed up).
+ */
+export function addTrainee(email: string): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>('/api/v1/coach/trainees', {
     method: 'POST',
     body: JSON.stringify({ email }),
   })
@@ -148,4 +155,26 @@ export async function getMyCoach(): Promise<UserProfile | null> {
  */
 export function deleteMyAccount(): Promise<void> {
   return apiFetch<void>('/api/v1/users/me', { method: 'DELETE' })
+}
+
+/** The coach who asked to add this lifter by email, or null if none. */
+export async function getCoachRequest(): Promise<UserSummary | null> {
+  try {
+    return await apiFetch<UserSummary>('/api/v1/trainee/coach-request')
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null
+    }
+    throw err
+  }
+}
+
+/** Accepts the coach's request. Returns the new coach's profile. */
+export function acceptCoachRequest(): Promise<UserProfile> {
+  return apiFetch<UserProfile>('/api/v1/trainee/coach-request/accept', { method: 'POST' })
+}
+
+/** Declines the coach's request. */
+export function declineCoachRequest(): Promise<void> {
+  return apiFetch<void>('/api/v1/trainee/coach-request', { method: 'DELETE' })
 }

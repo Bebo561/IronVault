@@ -7,8 +7,12 @@ describe('checkVideoFile', () => {
     expect(checkVideoFile(new File(['x'], 'a.mov', { type: 'video/quicktime' }))).toBeNull()
   })
 
+  it('rejects unusual video types', () => {
+    expect(checkVideoFile(new File(['x'], 'a.avi', { type: 'video/x-msvideo' }))).toMatch(/MP4, MOV or WebM/)
+  })
+
   it('rejects files that are not videos', () => {
-    expect(checkVideoFile(new File(['x'], 'a.png', { type: 'image/png' }))).toMatch(/video file/)
+    expect(checkVideoFile(new File(['x'], 'a.png', { type: 'image/png' }))).toMatch(/MP4, MOV or WebM/)
   })
 
   it('rejects videos over 100 MB', () => {

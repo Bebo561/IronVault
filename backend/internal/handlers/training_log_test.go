@@ -303,6 +303,7 @@ func TestAddVideoValidation(t *testing.T) {
 		{"note too long", "Squat", strings.Repeat("a", 1001), testVideoURL, testVideoPath},
 		{"url from another website", "Squat", "", "https://evil.example.com/v.mp4", testVideoPath},
 		{"file in someone else's folder", "Squat", "", testVideoURL, "workout-videos/trainee-2/block-1/v.mp4"},
+		{"path climbing out of your folder", "Squat", "", testVideoURL, "workout-videos/trainee-1/../trainee-2/v.mp4"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

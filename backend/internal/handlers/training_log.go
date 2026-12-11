@@ -343,7 +343,9 @@ func (h *TrainingLogHandler) AddVideo(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "videoUrl must be a Firebase Storage URL")
 	}
 	// Videos must be in the trainee's own folder, e.g. workout-videos/{uid}/...
-	if !strings.HasPrefix(req.StoragePath, "workout-videos/"+trainee.UID+"/") {
+	// ".." is refused too, so a path can't climb out of that folder. (The backend
+	// deletes this file later with full access, so the path must be trusted.)
+	if !strings.HasPrefix(req.StoragePath, "workout-videos/"+trainee.UID+"/") || strings.Contains(req.StoragePath, "..") {
 		return echo.NewHTTPError(http.StatusBadRequest, "storagePath must be in your own workout-videos folder")
 	}
 

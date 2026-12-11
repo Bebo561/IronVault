@@ -241,3 +241,20 @@ func TestInviteStatusAt(t *testing.T) {
 		t.Errorf("used should win over expired, got %s", got)
 	}
 }
+
+func TestAcceptInviteClearsCoachRequest(t *testing.T) {
+	it := newInviteTest(t)
+	it.addInvite(t, "code", time.Hour)
+	u := traineeUser
+	u.PendingCoachID = otherCoach.UID
+	_ = it.users.UpdateUser(context.Background(), &u)
+
+	c, _ := logContext(http.MethodPost, "", traineeAuth, "code", "code")
+	if err := it.h.AcceptInvite(c); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := it.users.GetUser(context.Background(), traineeUser.UID)
+	if saved.CoachID != coachUser.UID || saved.PendingCoachID != "" {
+		t.Errorf("saved = %+v", saved)
+	}
+}

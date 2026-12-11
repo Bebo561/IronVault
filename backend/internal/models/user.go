@@ -26,6 +26,10 @@ type User struct {
 	PhotoURL    string    `json:"photoUrl,omitempty" firestore:"photoUrl"` // profile picture in Firebase Storage ("" = none)
 	CreatedAt   time.Time `json:"createdAt" firestore:"createdAt"`         // when the profile was created
 
+	// Trainees only: a coach who asked to add them by email and is waiting
+	// for them to accept ("" = no request). Only the trainee can accept it.
+	PendingCoachID string `json:"pendingCoachId,omitempty" firestore:"pendingCoachId"`
+
 	// ---- Profile details (all optional: "" or 0 means "not filled in") ----
 
 	Bio string `json:"bio,omitempty" firestore:"bio"` // a short description, everyone
@@ -69,6 +73,13 @@ type CreateUserRequest struct {
 // SetRoleRequest is the JSON body for choosing a role on first login.
 type SetRoleRequest struct {
 	Role string `json:"role"`
+}
+
+// AddTraineeResponse is what a coach gets back after asking to add a trainee.
+// It's the same whether or not the email belongs to anyone, so coaches can't
+// use the form to find out who has an account.
+type AddTraineeResponse struct {
+	Message string `json:"message"`
 }
 
 // AddTraineeRequest is the JSON body a coach sends to add a trainee.

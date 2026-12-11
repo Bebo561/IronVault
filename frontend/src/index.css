@@ -1583,3 +1583,40 @@ button.invite-button {
 .invite-card > p.muted {
   text-align: center;
 }
+
+/* "Coach X wants to add you" on the lifter's home page. */
+.coach-request {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--red);
+  border-radius: 10px;
+}
+
+.coach-request p {
+  margin: 0 0 0.75rem;
+}
+
+.coach-request-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.coach-request-actions button {
+  width: auto;
+}
+
+@media (max-width: 520px) {
+  .coach-request {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .coach-request-actions {
+    justify-content: center;
+  }
+}

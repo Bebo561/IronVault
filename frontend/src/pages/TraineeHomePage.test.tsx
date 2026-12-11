@@ -1,11 +1,17 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMyCoach } from '../lib/users'
+import userEvent from '@testing-library/user-event'
+import { acceptCoachRequest, declineCoachRequest, getCoachRequest, getMyCoach } from '../lib/users'
 import { listMyWorkoutBlocks, type WorkoutBlock } from '../lib/workouts'
 import { makeProfile, renderWithAuth } from '../test/renderWithAuth'
 import { TraineeHomePage } from './TraineeHomePage'
 
-vi.mock('../lib/users', () => ({ getMyCoach: vi.fn() }))
+vi.mock('../lib/users', () => ({
+  getMyCoach: vi.fn(),
+  getCoachRequest: vi.fn(),
+  acceptCoachRequest: vi.fn(),
+  declineCoachRequest: vi.fn(),
+}))
 vi.mock('../lib/workouts', () => ({ listMyWorkoutBlocks: vi.fn() }))
 
 const me = makeProfile({ displayName: 'Tina', email: 'tina@x.com', role: 'trainee' })
@@ -36,6 +42,7 @@ function block(overrides: Partial<WorkoutBlock>): WorkoutBlock {
 describe('TraineeHomePage', () => {
   beforeEach(() => {
     vi.mocked(getMyCoach).mockResolvedValue(coach)
+    vi.mocked(getCoachRequest).mockResolvedValue(null)
     vi.mocked(listMyWorkoutBlocks).mockResolvedValue([])
   })
 
@@ -68,6 +75,32 @@ describe('TraineeHomePage', () => {
 
     expect(await screen.findByText(/don't have a coach yet/i)).toBeInTheDocument()
     expect(screen.getByText('tina@x.com')).toBeInTheDocument()
+  })
+
+  it('lets the lifter accept a coach request', async () => {
+    vi.mocked(getMyCoach).mockResolvedValue(null)
+    vi.mocked(getCoachRequest).mockResolvedValue({ uid: 'c-1', displayName: 'Coach Carter' })
+    vi.mocked(acceptCoachRequest).mockResolvedValue(coach)
+    renderWithAuth(<TraineeHomePage />, { profile: me })
+
+    expect(await screen.findByText(/wants to add you as their lifter/)).toHaveTextContent('Coach Carter')
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
+
+    expect(acceptCoachRequest).toHaveBeenCalled()
+    expect(await screen.findByRole('link', { name: /Coach Carter/ })).toHaveAttribute('href', '/users/c-1')
+    expect(screen.queryByText(/wants to add you/)).not.toBeInTheDocument()
+  })
+
+  it('lets the lifter decline a coach request', async () => {
+    vi.mocked(getMyCoach).mockResolvedValue(null)
+    vi.mocked(getCoachRequest).mockResolvedValue({ uid: 'c-1', displayName: 'Coach Carter' })
+    vi.mocked(declineCoachRequest).mockResolvedValue(undefined)
+    renderWithAuth(<TraineeHomePage />, { profile: me })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+
+    expect(declineCoachRequest).toHaveBeenCalled()
+    expect(await screen.findByText(/don't have a coach yet/i)).toBeInTheDocument()
   })
 
   it('shows a tile for each workout block', async () => {

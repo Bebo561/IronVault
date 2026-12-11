@@ -17,7 +17,6 @@ vi.mock('../lib/invites', () => ({
 
 const coach = makeProfile({ uid: 'coach-1', displayName: 'Coach Carter', role: 'coach' })
 const zoe = makeProfile({ uid: 't-1', displayName: 'Zoe', email: 'zoe@x.com', role: 'trainee' })
-const adam = makeProfile({ uid: 't-2', displayName: 'Adam', email: 'adam@x.com', role: 'trainee' })
 
 function renderPage() {
   return renderWithAuth(<CoachHomePage />, { profile: coach })
@@ -54,33 +53,32 @@ describe('CoachHomePage', () => {
     expect(await screen.findByText(/server down/)).toBeInTheDocument()
   })
 
-  it('adds a lifter by email and keeps the tiles sorted by name', async () => {
+  it('sends a request by email; the lifter is added once they accept', async () => {
     const user = userEvent.setup()
-    vi.mocked(addTrainee).mockResolvedValue(adam)
+    vi.mocked(addTrainee).mockResolvedValue({ message: "If adam@x.com has a lifter account without a coach, they'll see your request." })
     renderPage()
     await screen.findByRole('link', { name: /Zoe/ })
 
     await user.type(screen.getByLabelText('Lifter email'), ' adam@x.com ')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     expect(addTrainee).toHaveBeenCalledWith('adam@x.com')
-    await screen.findByRole('link', { name: /Adam/ })
-    const names = screen.getAllByRole('link', { name: /@x\.com/ }).map((tile) => tile.textContent)
-    expect(names[0]).toContain('Adam')
-    expect(names[1]).toContain('Zoe')
+    expect(await screen.findByRole('status')).toHaveTextContent("they'll see your request")
+    // Not on the list until they accept.
+    expect(screen.queryByRole('link', { name: /Adam/ })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Lifter email')).toHaveValue('')
   })
 
   it('shows the error when adding fails', async () => {
     const user = userEvent.setup()
-    vi.mocked(addTrainee).mockRejectedValue(new Error('that trainee already has a coach'))
+    vi.mocked(addTrainee).mockRejectedValue(new Error('that lifter is already on your list'))
     renderPage()
     await screen.findByRole('link', { name: /Zoe/ })
 
     await user.type(screen.getByLabelText('Lifter email'), 'taken@x.com')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('that trainee already has a coach')
+    expect(await screen.findByRole('alert')).toHaveTextContent('that lifter is already on your list')
   })
 
   it('makes an invite link and copies it', async () => {

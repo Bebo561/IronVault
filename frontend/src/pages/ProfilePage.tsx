@@ -4,7 +4,7 @@ import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { useAuth } from '../contexts/auth'
 import { useProfile } from '../contexts/profile'
-import { checkPhotoFile } from '../lib/photoValidation'
+import { checkPhotoFile, PHOTO_TYPES } from '../lib/photoValidation'
 import { uploadProfilePhoto } from '../lib/photos'
 import { convertStats, heightUnit, toEditable, type StatNumbers } from '../lib/profileFields'
 import { deleteMyAccount, updateMyProfile, type EditableProfile, type Units, type UserProfile } from '../lib/users'
@@ -260,7 +260,7 @@ export function ProfilePage() {
               <input
                 ref={fileInput}
                 type="file"
-                accept="image/*"
+                accept={PHOTO_TYPES.join(",")}
                 hidden
                 aria-label="Profile photo file"
                 onChange={handlePhotoChosen}

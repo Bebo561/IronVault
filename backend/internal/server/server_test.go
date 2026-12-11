@@ -155,7 +155,10 @@ func TestCoachAndTraineeFlow(t *testing.T) {
 		{"coach picks role", http.MethodPut, "/api/v1/users/me/role", "coach-token", `{"role":"coach"}`, http.StatusOK, `"role":"coach"`},
 		{"trainee picks role", http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`, http.StatusOK, `"role":"trainee"`},
 		{"trainee has no coach yet", http.MethodGet, "/api/v1/trainee/coach", "trainee-token", "", http.StatusNotFound, "no coach yet"},
-		{"coach adds trainee", http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`, http.StatusCreated, `"coachId":"coach-1"`},
+		{"coach asks to add trainee", http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`, http.StatusAccepted, "they'll see your request"},
+		{"not linked until they accept", http.MethodGet, "/api/v1/users/trainee-1", "coach-token", "", http.StatusNotFound, ""},
+		{"trainee sees the request", http.MethodGet, "/api/v1/trainee/coach-request", "trainee-token", "", http.StatusOK, `"displayName":"Coach Carter"`},
+		{"trainee accepts", http.MethodPost, "/api/v1/trainee/coach-request/accept", "trainee-token", "", http.StatusOK, `"displayName":"Coach Carter"`},
 		{"coach sees trainee", http.MethodGet, "/api/v1/coach/trainees", "coach-token", "", http.StatusOK, `"displayName":"Tina"`},
 		{"trainee sees coach", http.MethodGet, "/api/v1/trainee/coach", "trainee-token", "", http.StatusOK, `"displayName":"Coach Carter"`},
 		{"trainee can't use coach routes", http.MethodGet, "/api/v1/coach/trainees", "trainee-token", "", http.StatusForbidden, ""},
@@ -241,6 +244,7 @@ func TestCoachBlockFlow(t *testing.T) {
 		{http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`},
 		{http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`},
 		{http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`},
+		{http.MethodPost, "/api/v1/trainee/coach-request/accept", "trainee-token", ""},
 	}
 	for _, s := range setup {
 		if rec := call(t, srv, s.method, s.path, s.token, s.body); rec.Code >= 300 {
@@ -314,6 +318,7 @@ func TestProgramFlow(t *testing.T) {
 		{http.MethodPost, "/api/v1/users", "trainee-token", `{"displayName":"Tina"}`},
 		{http.MethodPut, "/api/v1/users/me/role", "trainee-token", `{"role":"trainee"}`},
 		{http.MethodPost, "/api/v1/coach/trainees", "coach-token", `{"email":"trainee@ironvault.dev"}`},
+		{http.MethodPost, "/api/v1/trainee/coach-request/accept", "trainee-token", ""},
 	}
 	for _, s := range setup {
 		if rec := call(t, srv, s.method, s.path, s.token, s.body); rec.Code >= 300 {

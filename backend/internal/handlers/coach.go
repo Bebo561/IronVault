@@ -35,13 +35,15 @@ func (h *CoachHandler) ListTrainees(c echo.Context) error {
 	return c.JSON(http.StatusOK, trainees)
 }
 
-// AddTrainee handles POST /api/v1/coach/trainees with a body like {"email": "..."}.
+// AddTrainee handles POST /api/v1/coach/trainees.
 //
-// It links an existing trainee to this coach.
+// It doesn't link the trainee straight away: it sends them a request, which
+// they accept or decline on their home page. Otherwise any coach could add
+// any lifter (and see their profile and training) just by knowing their email.
 //
-// Known limitation: if two coaches add the same trainee at the exact same
-// moment, both could succeed (the last one wins). A Firestore transaction
-// would fix this if it ever becomes a problem.
+// The answer is the same whether the email exists, belongs to a coach, or
+// belongs to a lifter who already has a coach, so this form can't be used to
+// find out who uses IronVault. The one exception is the coach's own lifters.
 func (h *CoachHandler) AddTrainee(c echo.Context) error {
 	coach, err := requireRole(c, h.Store, models.RoleCoach)
 	if err != nil {
@@ -57,30 +59,30 @@ func (h *CoachHandler) AddTrainee(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "email is required")
 	}
 
-	// Find the trainee and check they can be added.
+	sent := models.AddTraineeResponse{
+		Message: "If " + email + " has a lifter account without a coach, they'll see your request on their home page.",
+	}
+
 	trainee, err := h.Store.GetUserByEmail(c.Request().Context(), email)
 	if errors.Is(err, store.ErrUserNotFound) {
-		return echo.NewHTTPError(http.StatusNotFound, "no user with that email")
+		return c.JSON(http.StatusAccepted, sent)
 	}
 	if err != nil {
 		return err
 	}
-	if trainee.Role != models.RoleTrainee {
-		return echo.NewHTTPError(http.StatusBadRequest, "that user is not a trainee")
+	if trainee.Role == models.RoleTrainee && trainee.CoachID == coach.UID {
+		return echo.NewHTTPError(http.StatusConflict, "that lifter is already on your list")
 	}
-	if trainee.CoachID == coach.UID {
-		return echo.NewHTTPError(http.StatusConflict, "that trainee is already on your list")
-	}
-	if trainee.CoachID != "" {
-		return echo.NewHTTPError(http.StatusConflict, "that trainee already has a coach")
+	if trainee.Role != models.RoleTrainee || trainee.CoachID != "" {
+		return c.JSON(http.StatusAccepted, sent) // nothing to do, but don't say why
 	}
 
-	// Link them and save.
-	trainee.CoachID = coach.UID
+	// Save the request. A newer request replaces an older one.
+	trainee.PendingCoachID = coach.UID
 	if err := h.Store.UpdateUser(c.Request().Context(), trainee); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusCreated, trainee)
+	return c.JSON(http.StatusAccepted, sent)
 }
 
 // RemoveTrainee handles DELETE /api/v1/coach/trainees/:uid.
