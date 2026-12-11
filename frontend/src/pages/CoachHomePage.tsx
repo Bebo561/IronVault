@@ -10,10 +10,6 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-function sortByName(users: UserProfile[]): UserProfile[] {
-  return [...users].sort((a, b) => a.displayName.localeCompare(b.displayName))
-}
-
 /**
  * The coach's home page: a tile for each lifter, a form to add a lifter who
  * already has an account, and invite links for people who don't.
@@ -27,6 +23,7 @@ export function CoachHomePage() {
   const [email, setEmail] = useState('')
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
+  const [addSent, setAddSent] = useState('')
 
   const [invite, setInvite] = useState<Invite | null>(null)
   const [inviting, setInviting] = useState(false)
@@ -43,10 +40,12 @@ export function CoachHomePage() {
   async function handleAdd(e: FormEvent) {
     e.preventDefault()
     setAddError('')
+    setAddSent('')
     setAdding(true)
     try {
-      const lifter = await addTrainee(email.trim())
-      setLifters((current) => sortByName([...(current ?? []), lifter]))
+      // The lifter has to accept first, so they don't appear in the list yet.
+      const { message } = await addTrainee(email.trim())
+      setAddSent(message)
       setEmail('')
     } catch (err) {
       setAddError(errorMessage(err))
@@ -115,10 +114,17 @@ export function CoachHomePage() {
               required
             />
             <button type="submit" disabled={adding}>
-              {adding ? 'Adding…' : 'Add'}
+              {adding ? 'Sending…' : 'Send request'}
             </button>
           </form>
-          <p className="muted small-text">They must sign up and choose "Trainee" first.</p>
+          <p className="muted small-text">
+            They must already have a lifter account. They'll join your list once they accept.
+          </p>
+          {addSent && (
+            <p role="status" className="success">
+              {addSent}
+            </p>
+          )}
           {addError && (
             <p role="alert" className="error">
               {addError}

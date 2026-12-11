@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { checkVideoFile } from '../lib/videoValidation'
+import { checkVideoFile, VIDEO_TYPES } from '../lib/videoValidation'
 import { deleteWorkoutVideoFile, uploadWorkoutVideo } from '../lib/videos'
 import { addVideo, type WorkoutVideo } from '../lib/workouts'
 
@@ -70,7 +70,7 @@ export function UploadVideoForm({ uid, blockId, week, day, onUploaded, onCancel 
         Video file (up to 100 MB)
         <input
           type="file"
-          accept="video/*"
+          accept={VIDEO_TYPES.join(",")}
           disabled={uploading}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />

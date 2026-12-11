@@ -4,8 +4,14 @@ import { AppHeader } from '../components/AppHeader'
 import { Avatar } from '../components/Avatar'
 import { WorkoutBlockTile } from '../components/WorkoutBlockTile'
 import { useProfile } from '../contexts/profile'
-import { getMyCoach, type UserProfile } from '../lib/users'
-import { listMyWorkoutBlocks, type WorkoutBlock } from '../lib/workouts'
+import {
+  acceptCoachRequest,
+  declineCoachRequest,
+  getCoachRequest,
+  getMyCoach,
+  type UserProfile,
+} from '../lib/users'
+import { listMyWorkoutBlocks, type UserSummary, type WorkoutBlock } from '../lib/workouts'
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -19,6 +25,11 @@ export function TraineeHomePage() {
   const [coach, setCoach] = useState<UserProfile | null | undefined>(undefined)
   const [coachError, setCoachError] = useState('')
 
+  // A coach who asked to add this lifter by email (null = none).
+  const [request, setRequest] = useState<UserSummary | null>(null)
+  const [answering, setAnswering] = useState(false)
+  const [requestError, setRequestError] = useState('')
+
   // null = still loading
   const [blocks, setBlocks] = useState<WorkoutBlock[] | null>(null)
   const [blocksError, setBlocksError] = useState('')
@@ -26,12 +37,34 @@ export function TraineeHomePage() {
   // Load the coach and the workout blocks at the same time when the page opens.
   useEffect(() => {
     getMyCoach()
-      .then(setCoach)
+      .then((c) => {
+        setCoach(c)
+        // No coach yet? See if one has asked to add them.
+        if (c === null) return getCoachRequest().then(setRequest)
+      })
       .catch((err: unknown) => setCoachError(errorMessage(err)))
     listMyWorkoutBlocks()
       .then(setBlocks)
       .catch((err: unknown) => setBlocksError(errorMessage(err)))
   }, [])
+
+  /** Accept: the coach becomes theirs. Decline: the request goes away. */
+  async function answerRequest(accept: boolean) {
+    setRequestError('')
+    setAnswering(true)
+    try {
+      if (accept) {
+        setCoach(await acceptCoachRequest())
+      } else {
+        await declineCoachRequest()
+      }
+      setRequest(null)
+    } catch (err) {
+      setRequestError(errorMessage(err))
+    } finally {
+      setAnswering(false)
+    }
+  }
 
   return (
     <div className="app-page">
@@ -55,9 +88,38 @@ export function TraineeHomePage() {
               <span className="view-profile">View profile ›</span>
             </Link>
           )}
-          {coach === null && (
+          {coach === null && request && (
+            <div className="coach-request">
+              <Avatar name={request.displayName} photoUrl={request.photoUrl} size="large" />
+              <div>
+                <p>
+                  <strong>{request.displayName}</strong> wants to add you as their lifter. They'll be able to see
+                  your profile and training log and plan your workouts.
+                </p>
+                <div className="coach-request-actions">
+                  <button type="button" disabled={answering} onClick={() => void answerRequest(true)}>
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={answering}
+                    onClick={() => void answerRequest(false)}
+                  >
+                    Decline
+                  </button>
+                </div>
+                {requestError && (
+                  <p role="alert" className="error">
+                    {requestError}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+          {coach === null && !request && (
             <p className="muted">
-              You don't have a coach yet. Ask your coach to add you using your email:{' '}
+              You don't have a coach yet. Ask your coach for an invite link, or to send a request to your email:{' '}
               <strong className="highlight">{profile.email}</strong>
             </p>
           )}

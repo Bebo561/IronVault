@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/bebo561/ironvault/backend/internal/models"
@@ -21,7 +22,7 @@ func newCoachTestStore(t *testing.T) *store.MemoryUserStore {
 	return s
 }
 
-func TestAddTrainee(t *testing.T) {
+func TestAddTraineeSendsRequest(t *testing.T) {
 	s := newCoachTestStore(t)
 	h := NewCoachHandler(s)
 
@@ -30,59 +31,64 @@ func TestAddTrainee(t *testing.T) {
 	if err := h.AddTrainee(c); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201", rec.Code)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", rec.Code)
 	}
 
+	// The lifter isn't linked until they accept.
 	saved, _ := s.GetUser(context.Background(), traineeUser.UID)
-	if saved.CoachID != coachUser.UID {
-		t.Errorf("CoachID = %q, want %q", saved.CoachID, coachUser.UID)
+	if saved.CoachID != "" || saved.PendingCoachID != coachUser.UID {
+		t.Errorf("CoachID = %q, PendingCoachID = %q", saved.CoachID, saved.PendingCoachID)
+	}
+}
+
+// TestAddTraineeDoesNotRevealAccounts: unknown emails, coaches, people with
+// no role and lifters with another coach all get the same answer, and
+// nobody is changed.
+func TestAddTraineeDoesNotRevealAccounts(t *testing.T) {
+	var answers []string
+	for _, email := range []string{"nobody@ironvault.dev", "other@ironvault.dev", "new@ironvault.dev", "trainee@ironvault.dev"} {
+		s := newCoachTestStore(t)
+		withCoach := traineeUser
+		withCoach.CoachID = otherCoach.UID
+		_ = s.UpdateUser(context.Background(), &withCoach)
+
+		c, rec := newContext(http.MethodPost, `{"email":"`+email+`"}`, coachAuth)
+		if err := NewCoachHandler(s).AddTrainee(c); err != nil {
+			t.Fatalf("%s: %v", email, err)
+		}
+		if rec.Code != http.StatusAccepted {
+			t.Errorf("%s: status = %d, want 202", email, rec.Code)
+		}
+		var resp models.AddTraineeResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
+		answers = append(answers, strings.Replace(resp.Message, email, "EMAIL", 1))
+
+		for _, uid := range []string{otherCoach.UID, noRoleUser.UID, traineeUser.UID} {
+			u, _ := s.GetUser(context.Background(), uid)
+			if u.PendingCoachID != "" {
+				t.Errorf("%s: %s got a request", email, uid)
+			}
+		}
+	}
+	for _, a := range answers[1:] {
+		if a != answers[0] {
+			t.Errorf("answers differ: %q vs %q", a, answers[0])
+		}
 	}
 }
 
 func TestAddTraineeErrors(t *testing.T) {
-	tests := []struct {
-		name       string
-		body       string
-		setup      func(s *store.MemoryUserStore)
-		wantStatus int
-	}{
-		{name: "empty email", body: `{"email":""}`, wantStatus: http.StatusBadRequest},
-		{name: "unknown email", body: `{"email":"nobody@ironvault.dev"}`, wantStatus: http.StatusNotFound},
-		{name: "user is a coach", body: `{"email":"other@ironvault.dev"}`, wantStatus: http.StatusBadRequest},
-		{name: "user has no role yet", body: `{"email":"new@ironvault.dev"}`, wantStatus: http.StatusBadRequest},
-		{
-			name: "trainee has another coach",
-			body: `{"email":"trainee@ironvault.dev"}`,
-			setup: func(s *store.MemoryUserStore) {
-				u := traineeUser
-				u.CoachID = otherCoach.UID
-				_ = s.UpdateUser(context.Background(), &u)
-			},
-			wantStatus: http.StatusConflict,
-		},
-		{
-			name: "trainee already on this coach's list",
-			body: `{"email":"trainee@ironvault.dev"}`,
-			setup: func(s *store.MemoryUserStore) {
-				u := traineeUser
-				u.CoachID = coachUser.UID
-				_ = s.UpdateUser(context.Background(), &u)
-			},
-			wantStatus: http.StatusConflict,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := newCoachTestStore(t)
-			if tt.setup != nil {
-				tt.setup(s)
-			}
-			c, _ := newContext(http.MethodPost, tt.body, coachAuth)
+	s := newCoachTestStore(t)
+	c, _ := newContext(http.MethodPost, `{"email":""}`, coachAuth)
+	expectHTTPError(t, NewCoachHandler(s).AddTrainee(c), http.StatusBadRequest)
 
-			expectHTTPError(t, NewCoachHandler(s).AddTrainee(c), tt.wantStatus)
-		})
-	}
+	// Your own lifter: you already know about them, so saying so is fine.
+	u := traineeUser
+	u.CoachID = coachUser.UID
+	_ = s.UpdateUser(context.Background(), &u)
+	c, _ = newContext(http.MethodPost, `{"email":"trainee@ironvault.dev"}`, coachAuth)
+	expectHTTPError(t, NewCoachHandler(s).AddTrainee(c), http.StatusConflict)
 }
 
 func TestCoachRoutesRejectTrainees(t *testing.T) {

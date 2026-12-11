@@ -76,8 +76,14 @@ Every user is either a **coach** or a **trainee** (`role` on `models.User`).
      Profile button, their coach (with profile picture), and their workout
      block tiles.
 3. A trainee has **at most one coach**, stored as `coachId` on the trainee's
-   profile. A coach can only add someone who has already signed up and chosen
-   "Trainee". Removing a trainee only unlinks them; it doesn't delete their account.
+   profile. Removing a trainee only unlinks them; it doesn't delete their account.
+4. **Adding a lifter by email sends a request**, saved as `pendingCoachId` on
+   the lifter. The lifter sees "Coach X wants to add you" on their home page
+   and presses **Accept** or **Decline**; only then can the coach see their
+   profile and training. The coach always gets the same answer ("if they have
+   a lifter account without a coach, they'll see your request"), so the form
+   can't be used to find out who has an account. Invite links (below) are the
+   other way to add a lifter.
 
 ## Profile page and photos
 
@@ -424,7 +430,7 @@ be guessed. The numbers are in `backend/internal/server/server.go`.
 | GET    | `/api/v1/users/:uid`           | yes  | another user's profile: only your coach or your own trainees (404 otherwise) |
 | PUT    | `/api/v1/users/me/role`        | yes  | choose a role once (body: `{"role": "coach"}` or `"trainee"`) |
 | GET    | `/api/v1/coach/trainees`       | coach | list the coach's trainees |
-| POST   | `/api/v1/coach/trainees`       | coach | add a trainee (body: `{"email": "t@example.com"}`) |
+| POST   | `/api/v1/coach/trainees`       | coach | ask a lifter to join you (body: `{"email": "t@example.com"}`); always 202 `{"message"}`, 409 only if they're already yours |
 | DELETE | `/api/v1/coach/trainees/:uid`  | coach | remove a trainee from the coach's list |
 | GET    | `/api/v1/coach/trainees/:uid`  | coach | one of the coach's trainees and their workout blocks |
 | POST   | `/api/v1/coach/trainees/:uid/workout-blocks` | coach | create a block (body: `{"title", "description", "startDate": "2027-01-04", "weeks", "daysPerWeek"}`) |
@@ -441,6 +447,9 @@ be guessed. The numbers are in `backend/internal/server/server.go`.
 | POST   | `/api/v1/workout-blocks/:blockId/weeks/:week/days/:day/comments` | trainee or their coach | add a comment (body: `{"videoId": "..." or "", "text": "..."}`) |
 | DELETE | `/api/v1/comments/:commentId` | the author | delete your own comment |
 | GET    | `/api/v1/trainee/coach`        | trainee | get the trainee's coach (404 if none yet) |
+| GET    | `/api/v1/trainee/coach-request` | trainee | the coach who asked to add you: `{"uid", "displayName", "photoUrl"}` (404 if none) |
+| POST   | `/api/v1/trainee/coach-request/accept` | trainee | accept: that coach becomes yours; returns the coach (409 if you already have one) |
+| DELETE | `/api/v1/trainee/coach-request` | trainee | decline the request |
 | GET    | `/api/v1/trainee/workout-blocks` | trainee | list the trainee's workout blocks, newest first, with status |
 | POST   | `/api/v1/trainee/workout-blocks/:blockId/weeks/:week/days/:day/videos` | trainee | save an uploaded video (body: `{"title", "note", "videoUrl", "storagePath"}`) |
 | PUT    | `/api/v1/trainee/workout-blocks/:blockId/weeks/:week/days/:day/summary` | trainee | save the "how it felt" note (body: `{"summary": "..."}`) |

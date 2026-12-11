@@ -148,7 +148,7 @@ describe('DayPage', () => {
     await fillUploadForm(user, new File(['x'], 'notes.pdf', { type: 'application/pdf' }))
     await user.click(screen.getByRole('button', { name: 'Upload' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/video file/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/MP4, MOV or WebM/)
     expect(uploadWorkoutVideo).not.toHaveBeenCalled()
   })
 

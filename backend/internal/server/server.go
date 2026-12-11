@@ -123,6 +123,10 @@ func New(cfg config.Config, deps Deps) *echo.Echo {
 
 	traineeHandler := handlers.NewTraineeHandler(users)
 	protected.GET("/trainee/coach", traineeHandler.GetCoach)
+	// A coach asked to add this lifter by email; the lifter decides.
+	protected.GET("/trainee/coach-request", traineeHandler.GetCoachRequest)
+	protected.POST("/trainee/coach-request/accept", traineeHandler.AcceptCoachRequest)
+	protected.DELETE("/trainee/coach-request", traineeHandler.DeclineCoachRequest)
 
 	workoutHandler := handlers.NewWorkoutHandler(users, workouts)
 	protected.GET("/trainee/workout-blocks", workoutHandler.ListMyWorkoutBlocks)

@@ -140,6 +140,7 @@ func (h *InviteHandler) AcceptInvite(c echo.Context) error {
 	ctx := c.Request().Context()
 	me.Role = models.RoleTrainee
 	me.CoachID = coach.UID
+	me.PendingCoachID = "" // an invite link answers any request waiting by email
 	if err := h.Users.UpdateUser(ctx, me); err != nil {
 		return err
 	}
