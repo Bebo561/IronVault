@@ -323,13 +323,46 @@ The Vite dev server (http://localhost:5173) proxies `/api` to the backend on `:8
 
 ```bash
 cd frontend && npm test          # watch mode; `npm run test:run` for a single run
+cd frontend && npm run e2e       # Cypress end-to-end tests, headless
+cd frontend && npm run cy:open   # the same, in the Cypress app (watch them click)
 cd backend && go test ./...
 ```
+
+### End-to-end tests (Cypress)
+
+The Vitest tests check one component at a time. The Cypress tests in
+`frontend/cypress/e2e/` open the **real app in a browser** and click through
+it like a user: signing in and up, invite links, a coach's home page, a lifter
+logging sets and getting a new PR, and deleting an account.
+
+They need **no backend and no Firebase project**:
+
+- `npm run e2e` starts the app with `vite --mode e2e`, which reads
+  `frontend/.env.e2e` (dummy values, safe to commit). `VITE_E2E=true` swaps the
+  Firebase sign-in for `src/contexts/FakeAuthProvider.tsx`, which keeps the
+  "signed-in user" in localStorage. It isn't in production builds (CI checks),
+  and the real backend would reject it anyway: it has no Firebase token.
+- Each test answers the API calls itself with `cy.intercept`. Any `/api` call
+  a test forgot to set up gets a 501 error, so it shows up on the page.
+
+Helpers in `frontend/cypress/support/`:
+
+| Helper | What it does |
+| --- | --- |
+| `cy.signInAs(profile, { emailVerified })` | Signs someone in before the page loads and answers `GET /api/v1/users/me` with their profile |
+| `cy.mockApi(method, path, body, status)` | Answers one API call; add `.as('name')` to wait for it and check what was sent |
+| `mockLifterHome()`, `mockCoachHome()`, `mockInvite()` | Answer every call a whole page makes |
+| `data.ts` | The test people (`coach`, `lifter`, `newUser`) and a block, week and day |
+
+To add a test, copy a spec in `frontend/cypress/e2e/`, sign someone in, mock
+the calls the page makes, then `cy.visit` it. When a test fails, Cypress saves
+a screenshot in `frontend/cypress/screenshots/` (in CI, download it from the
+run's summary page).
 
 **CI:** GitHub Actions (`.github/workflows/ci.yml`) runs every check on each
 pull request and push to `main`: `gofmt`, `go vet`, `go test -race` and a
 Docker build for the backend; `tsc`, `oxlint`, `vitest` and a production build
-for the frontend. Dependabot (`.github/dependabot.yml`) opens weekly pull
+for the frontend; and the Cypress tests. Dependabot (`.github/dependabot.yml`) opens weekly pull
 requests to update dependencies.
 
 ## Deploying
