@@ -20,6 +20,11 @@ coverage.out
 # Node
 node_modules/
 
+# Cypress output (screenshots of failed tests)
+frontend/cypress/screenshots/
+frontend/cypress/videos/
+frontend/cypress/downloads/
+
 # Firebase CLI (copy .firebaserc.example to .firebaserc)
 .firebaserc
 .firebase/
