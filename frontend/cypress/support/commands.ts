@@ -26,6 +26,16 @@ declare global {
        *   cy.wait('@createInvite').its('request.body').should(...)
        */
       mockApi(method: Method, path: string, body?: unknown, statusCode?: number): Chainable<null>
+
+      /**
+       * Answers every window.confirm() on the page with `answer` (OK = true,
+       * Cancel = false). Check the question with cy.get('@confirm').
+       * Call it after cy.visit, since each page load gets a new window.
+       */
+      confirmDialogs(answer?: boolean): Chainable<null>
+
+      /** Fills in and sends the sign-up form (the page must already be open). */
+      fillSignup(displayName: string, email: string, password?: string): Chainable<null>
     }
   }
 }
@@ -47,4 +57,18 @@ Cypress.Commands.add('signInAs', (profile: UserProfile, options: { emailVerified
 Cypress.Commands.add('mockApi', (method: Method, path: string, body?: unknown, statusCode = 200) => {
   // An empty response (like a real 204) when there's no body.
   return cy.intercept({ method, pathname: path }, body === undefined ? { statusCode } : { statusCode, body })
+})
+
+Cypress.Commands.add('confirmDialogs', (answer = true) => {
+  cy.window().then((win) => {
+    cy.stub(win, 'confirm').as('confirm').returns(answer)
+  })
+})
+
+Cypress.Commands.add('fillSignup', (displayName: string, email: string, password = 'secret123') => {
+  cy.contains('label', 'Display name').find('input').type(displayName)
+  cy.contains('label', 'Email').find('input').type(email)
+  cy.contains('label', /^Password/).find('input').type(password)
+  cy.contains('label', 'Confirm password').find('input').type(password)
+  cy.contains('button', 'Sign up').click()
 })

@@ -3,8 +3,8 @@
  * what it's actually about.
  */
 import type { UserProfile } from '../../src/lib/users'
-import type { UserSummary, WorkoutBlock } from '../../src/lib/workouts'
-import { coach, lifter } from './data'
+import type { DayDetail, UserSummary, WorkoutBlock } from '../../src/lib/workouts'
+import { blockDetail, coach, dayDetail, lifter, weekDetail } from './data'
 
 /** "Not found": what the backend says when there's no coach or request. */
 const notFound = { message: 'not found' }
@@ -36,4 +36,14 @@ export function mockInvite(status: 'valid' | 'expired' | 'used' = 'valid') {
     status,
     expiresAt: '2027-01-08T00:00:00Z',
   })
+}
+
+/**
+ * The block, week 2 and week 2 / day 3 pages of testBlock ("b1").
+ * Pass a different day to show logged sets, videos or comments.
+ */
+export function mockTrainingPages(day: DayDetail = dayDetail) {
+  cy.mockApi('GET', '/api/v1/workout-blocks/b1', blockDetail)
+  cy.mockApi('GET', '/api/v1/workout-blocks/b1/weeks/2', weekDetail)
+  cy.mockApi('GET', '/api/v1/workout-blocks/b1/weeks/2/days/3', day)
 }

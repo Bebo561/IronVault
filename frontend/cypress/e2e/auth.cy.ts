@@ -52,11 +52,7 @@ describe('Signing in and up', () => {
     mockLifterHome()
 
     cy.visit('/signup')
-    cy.contains('label', 'Display name').find('input').type('Newbie')
-    cy.contains('label', 'Email').find('input').type(newUser.email)
-    cy.contains('label', /^Password/).find('input').type('secret123')
-    cy.contains('label', 'Confirm password').find('input').type('secret123')
-    cy.contains('button', 'Sign up').click()
+    cy.fillSignup('Newbie', newUser.email)
 
     // The profile is saved in the backend with their name.
     cy.wait('@createProfile').its('request.body').should('deep.equal', { displayName: 'Newbie' })

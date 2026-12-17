@@ -11,11 +11,7 @@ describe('Invite links', () => {
     cy.contains('a', 'Sign up').should('have.attr', 'href', '/signup?next=%2Finvite%2Fabc').click()
 
     cy.mockApi('POST', '/api/v1/users', newUser)
-    cy.contains('label', 'Display name').find('input').type('Newbie')
-    cy.contains('label', 'Email').find('input').type(newUser.email)
-    cy.contains('label', /^Password/).find('input').type('secret123')
-    cy.contains('label', 'Confirm password').find('input').type('secret123')
-    cy.contains('button', 'Sign up').click()
+    cy.fillSignup('Newbie', newUser.email)
 
     // Back on the invite, now signed in.
     cy.location('pathname').should('eq', '/invite/abc')
