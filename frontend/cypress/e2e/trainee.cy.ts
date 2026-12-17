@@ -1,5 +1,5 @@
-import { blockDetail, coach, dayDetail, lifter, makeExercise, testBlock, weekDetail } from '../support/data'
-import { mockLifterHome } from '../support/mocks'
+import { coach, lifter, makeExercise, testBlock } from '../support/data'
+import { mockLifterHome, mockTrainingPages } from '../support/mocks'
 
 describe('Lifter', () => {
   beforeEach(() => {
@@ -21,9 +21,7 @@ describe('Lifter', () => {
 
   it('opens a training day, logs a set and sees a new PR', () => {
     mockLifterHome({ myCoach: coach, blocks: [testBlock] })
-    cy.mockApi('GET', '/api/v1/workout-blocks/b1', blockDetail)
-    cy.mockApi('GET', '/api/v1/workout-blocks/b1/weeks/2', weekDetail)
-    cy.mockApi('GET', '/api/v1/workout-blocks/b1/weeks/2/days/3', dayDetail)
+    mockTrainingPages()
 
     // Home → block → week → day, by clicking like a lifter would.
     cy.visit('/')
