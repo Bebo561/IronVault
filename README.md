@@ -334,8 +334,9 @@ The Vitest tests check one component at a time. The Cypress tests in
 `frontend/cypress/e2e/` open the **real app in a browser** and click through
 it like a user: signing in and up, invite links, a coach managing lifters,
 blocks and each day's program, a lifter logging sets and getting a new PR,
-notes and comments, the progress charts, photo uploads, error messages, who
-can see which pages, and a phone-sized screen.
+uploading, editing and deleting workout videos, notes and comments, the
+progress charts, profiles (units, photos, viewing your coach or lifter),
+breadcrumbs, error messages, who can see which pages, and a phone-sized screen.
 
 They need **no backend and no Firebase project**:
 
@@ -346,7 +347,7 @@ They need **no backend and no Firebase project**:
   and the real backend would reject it anyway: it has no Firebase token.
 - Each test answers the API calls itself with `cy.intercept`. Any `/api` call
   a test forgot to set up gets a 501 error, so it shows up on the page. Firebase
-  Storage is faked the same way (see `uploads.cy.ts`).
+  Storage is faked the same way (see `cypress/support/storage.ts`).
 
 Helpers in `frontend/cypress/support/`:
 
@@ -356,8 +357,9 @@ Helpers in `frontend/cypress/support/`:
 | `cy.mockApi(method, path, body, status)` | Answers one API call; add `.as('name')` to wait for it and check what was sent |
 | `cy.confirmDialogs(answer)` | Answers the page's "Are you sure?" dialogs with OK (`true`) or Cancel (`false`); check the question with `cy.get('@confirm')` |
 | `cy.fillSignup(name, email)` | Fills in and sends the sign-up form |
+| `mockStorage()`, `storageUrl(path)`, `fakeFile(name, type)` | A fake Firebase Storage: accepts uploads (`@storageUpload`) and deletes (`@storageDelete`), gives download links, and makes small in-memory files for `cy.selectFile` |
 | `mockLifterHome()`, `mockCoachHome()`, `mockInvite()`, `mockTrainingPages(day)` | Answer every call a whole page makes |
-| `data.ts` | The test people (`coach`, `lifter`, `newUser`), a block, week and day (plain or with logged sets, a video and comments), and progress data |
+| `data.ts` | The test people (`coach`, `lifter`, `newUser`), a block, week and day (plain or with logged sets, a video and comments), progress data, and profiles with every field filled in (`coachWithDetails`, `lifterWithStats`) |
 
 To add a test, copy a spec in `frontend/cypress/e2e/`, sign someone in, mock
 the calls the page makes, then `cy.visit` it. When a test fails, Cypress saves

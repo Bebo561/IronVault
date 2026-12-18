@@ -168,3 +168,22 @@ export const emptyProgress: Progress = {
   weeklyVolume: [],
   plannedVsDone: [],
 }
+
+/** Coach Carter with the coach-only profile fields filled in. */
+export const coachWithDetails: UserProfile = {
+  ...coach,
+  bio: 'Powerlifting coach for 10 years.',
+  location: 'Austin, TX',
+  certifications: 'NSCA-CSCS, USAPL Club Coach',
+}
+
+/** Ada with body stats and best lifts filled in (bench left blank). */
+export const lifterWithStats: UserProfile = {
+  ...lifter,
+  bio: 'Training for my first meet.',
+  height: 180,
+  bodyWeight: 100,
+  weightClass: '100 kg',
+  bestSquat: 140,
+  bestDeadlift: 180,
+}
