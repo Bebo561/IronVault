@@ -56,4 +56,23 @@ describe('Invite links', () => {
     cy.visit('/invite/nope')
     cy.contains("This invite link isn't valid.")
   })
+
+  it('says when a link was already used', () => {
+    mockInvite('used')
+    cy.visit('/invite/abc')
+    cy.contains('This invite link has already been used. Ask Coach Carter for a new one.')
+  })
+
+  it("stays on the invite when joining fails", () => {
+    cy.signInAs(lifter)
+    mockInvite()
+    cy.mockApi('POST', '/api/v1/invites/abc/accept', { message: 'You already have a coach.' }, 409)
+
+    cy.visit('/invite/abc')
+    cy.contains('button', 'Join Coach Carter').click()
+
+    cy.get('[role=alert]').should('have.text', 'You already have a coach.')
+    cy.location('pathname').should('eq', '/invite/abc')
+    cy.contains('button', 'Join Coach Carter').should('be.enabled')
+  })
 })

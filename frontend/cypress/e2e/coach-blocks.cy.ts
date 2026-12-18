@@ -54,6 +54,18 @@ describe('Coach: lifters and blocks', () => {
       cy.get('.workout-tile').should('have.length', 2).first().should('contain', 'Peaking Block')
     })
 
+    it('checks the number of weeks', () => {
+      cy.mockApi('POST', `/api/v1/coach/trainees/${lifter.uid}/workout-blocks`, testBlock).as('createBlock')
+
+      cy.contains('button', 'New block').click()
+      cy.contains('label', 'Title').find('input').type('Peaking Block')
+      cy.contains('label', /^Weeks/).find('input').clear().type('0')
+      cy.contains('button', 'Create block').click()
+
+      cy.get('[role=alert]').should('have.text', 'Weeks must be between 1 and 52.')
+      cy.get('@createBlock.all').should('have.length', 0)
+    })
+
     it('removes the lifter after asking', () => {
       cy.confirmDialogs(true)
       cy.mockApi('DELETE', `/api/v1/coach/trainees/${lifter.uid}`, undefined, 204).as('remove')
